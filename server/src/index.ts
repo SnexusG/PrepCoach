@@ -21,6 +21,7 @@ import {
   paths,
   problemFiles,
   readLastResults,
+  runCustomTests,
   runProblemTests,
   sttConfig,
   drillConfig,
@@ -125,9 +126,23 @@ app.get('/api/problems/:slug', (req, res) => {
     statement: readIf(files.problemMd),
     solution: readIf(files.solution),
     lastResults: readLastResults(slug),
+    custom: customFormat(files.tests),
     ...problemState(slug),
   });
 });
+
+/** How custom cases are typed for this problem, with the first test case as a ready-made sample line. */
+function customFormat(testsFile: string): { design: boolean; sample: string } | null {
+  try {
+    const spec = JSON.parse(fs.readFileSync(testsFile, 'utf8'));
+    const c = spec.cases?.[0];
+    if (!c) return null;
+    const parts = spec.design ? [c.ops, c.args] : c.input;
+    return { design: !!spec.design, sample: parts.map((v: unknown) => JSON.stringify(v)).join(', ') };
+  } catch {
+    return null;
+  }
+}
 
 app.get('/api/problems/:slug/state', (req, res) => {
   problemFor(req.params.slug);
@@ -185,6 +200,27 @@ app.post(
     try {
       const result = await runProblemTests(db, cfg, slug);
       res.json({ result, ...problemState(slug) });
+    } finally {
+      running.delete(slug);
+    }
+  }),
+);
+
+/** Custom cases typed in the editor: [{ name?, input | ops+args, expected? }]. Never saved, never graded into the attempt. */
+app.post(
+  '/api/problems/:slug/run-custom',
+  wrap(async (req, res) => {
+    const { slug } = req.params;
+    problemFor(slug);
+    const cases = req.body?.cases;
+    const valid = (c: any) => c && typeof c === 'object' && (Array.isArray(c.input) || (Array.isArray(c.ops) && Array.isArray(c.args)));
+    if (!Array.isArray(cases) || cases.length === 0 || cases.length > 50 || !cases.every(valid)) {
+      throw httpError(400, 'cases must be 1-50 objects with an input array (or ops + args for design problems)');
+    }
+    if (running.has(slug)) throw httpError(409, 'Tests are already running for this problem');
+    running.add(slug);
+    try {
+      res.json({ result: await runCustomTests(cfg, slug, cases) });
     } finally {
       running.delete(slug);
     }

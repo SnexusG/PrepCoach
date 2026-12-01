@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router-dom';
 import remarkGfm from 'remark-gfm';
 import { api, ApiError, type Attempt, type Meta, type ProblemData, type RunResult } from '../api';
 import NavBar from '../components/NavBar';
+import CustomTests, { type CustomCase } from '../components/CustomTests';
 import ResultsPanel from '../components/ResultsPanel';
 import TutorPanel from '../components/TutorPanel';
 
@@ -110,6 +111,9 @@ export default function ProblemPage() {
   const [result, setResult] = useState<RunResult | null>(null);
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
+  const [tab, setTab] = useState<'tests' | 'custom'>('tests');
+  const [customResult, setCustomResult] = useState<RunResult | null>(null);
+  useEffect(() => setCustomResult(null), [slug]);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
   const [conflict, setConflict] = useState<{ code: string; mtime: number } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -226,6 +230,7 @@ export default function ProblemPage() {
     }
     setRunError(null);
     setRunning(true);
+    setTab('tests');
     try {
       if (!(await save())) return;
       const r = await api.run(slug);
@@ -238,6 +243,28 @@ export default function ProblemPage() {
       setRunning(false);
     }
   }, [save, slug]);
+
+  // Custom cases: same save-then-run flow, but nothing is saved server-side or counted toward the attempt.
+  const runCustom = useCallback(
+    async (cases: CustomCase[]) => {
+      if (runningRef.current) return;
+      if (conflictRef.current) {
+        setNotice('Resolve the file conflict before running tests.');
+        return;
+      }
+      setRunError(null);
+      setRunning(true);
+      try {
+        if (!(await save())) return;
+        setCustomResult((await api.runCustom(slug, cases)).result);
+      } catch (e) {
+        setRunError((e as Error).message);
+      } finally {
+        setRunning(false);
+      }
+    },
+    [save, slug],
+  );
 
   const runRef = useRef(runTests);
   runRef.current = runTests;
@@ -384,8 +411,20 @@ export default function ProblemPage() {
               />
             </div>
             <div className="results-pane">
+              <div className="results-tabs" role="tablist">
+                <button role="tab" aria-selected={tab === 'tests'} className={tab === 'tests' ? 'on' : ''} onClick={() => setTab('tests')}>
+                  Tests
+                </button>
+                <button role="tab" aria-selected={tab === 'custom'} className={tab === 'custom' ? 'on' : ''} onClick={() => setTab('custom')}>
+                  Custom input
+                </button>
+              </div>
               {runError && <div className="banner error">{runError}</div>}
-              <ResultsPanel result={result} running={running} />
+              {tab === 'tests' ? (
+                <ResultsPanel result={result} running={running} />
+              ) : (
+                <CustomTests key={slug} slug={slug} format={data.custom} result={customResult} running={running} onRun={(c) => void runCustom(c)} />
+              )}
             </div>
           </section>
         </div>

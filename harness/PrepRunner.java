@@ -16,6 +16,8 @@ import java.util.concurrent.*;
  *                       "inPlace": <param index, optional>, "cases": [{"name": "...", "input": [arg0, arg1, ...], "expected": ...}]}
  *   design problems:   {"design": true, "cases": [{"name": "...", "ops": ["LRUCache","put","get"], "args": [[2],[1,1],[1]],
  *                       "expected": [null,null,1]}]}
+ *   "expected" is optional: a case without it is not graded, its status is "ran" and "actual" holds the output
+ *   (used for custom test cases typed into the web editor).
  *
  * Argument types come from the Java method signature via reflection; JSON values are converted:
  *   ListNode <- [1,2,3] or {"list":[3,2,0,-4],"pos":1} (cycle)   TreeNode <- level order [3,9,20,null,null,15,7]
@@ -71,8 +73,10 @@ public class PrepRunner {
                 long nanos = (Long) res[1];
                 r.put("timeMs", round2(nanos / 1e6));
                 r.put("actual", actual);
-                String failure = check(spec, compare, c, actual);
-                if (failure == null) {
+                String failure = c.containsKey("expected") ? check(spec, compare, c, actual) : null;
+                if (!c.containsKey("expected")) {
+                    r.put("status", "ran"); // custom case without an expected value: just report the output
+                } else if (failure == null) {
                     r.put("status", "pass");
                     passed++;
                 } else {

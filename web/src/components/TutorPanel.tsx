@@ -211,6 +211,15 @@ export default function TutorPanel() {
   const [showSettings, setShowSettings] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const [showEarlier, setShowEarlier] = useState(false);
+
+  // Esc silences the tutor mid-sentence (only while it is speaking, so Esc keeps working everywhere else).
+  const { speaking, stopSpeaking } = t;
+  useEffect(() => {
+    if (!speaking) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && stopSpeaking();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [speaking, stopSpeaking]);
   const inScope = (e: TranscriptEntry) => (e.scope ?? null) === t.scope;
   const firstInScope = t.entries.findIndex(inScope);
   const earlierCount = firstInScope < 0 ? t.entries.length : firstInScope;
@@ -248,7 +257,15 @@ export default function TutorPanel() {
         <b>Tutor</b>
         <span className="muted small">{status}</span>
         <span className="spacer" />
-        {t.speaking && <button className="small-btn" onClick={t.stopSpeaking} title="Stop the voice">Stop voice</button>}
+        {t.speaking && <button className="small-btn" onClick={t.stopSpeaking} title="Stop the voice for this reply (Esc)">Stop voice</button>}
+        <button
+          className={`small-btn ${t.settings.voiceOut ? '' : 'muted-on'}`}
+          onClick={() => t.updateSettings({ voiceOut: !t.settings.voiceOut })}
+          title={t.settings.voiceOut ? 'Mute the tutor (replies stay in the chat)' : 'Unmute the tutor'}
+          aria-pressed={!t.settings.voiceOut}
+        >
+          {t.settings.voiceOut ? '🔊 Mute' : '🔇 Unmute'}
+        </button>
         {busy && <button className="small-btn" onClick={t.interrupt} title="Stop the tutor's current reply">Interrupt</button>}
         {t.listening && (
           <button

@@ -7,7 +7,8 @@ import { paths } from './config';
 
 const run = promisify(execFile);
 
-export type CaseStatus = 'pass' | 'fail' | 'timeout' | 'error';
+/** `ran` = a custom case with no expected value: executed, not graded. */
+export type CaseStatus = 'pass' | 'fail' | 'timeout' | 'error' | 'ran';
 
 export interface CaseResult {
   index: number;
@@ -43,6 +44,8 @@ export interface RunOptions {
   solutionFile?: string;
   timeoutMs?: number;
   harnessDir?: string;
+  /** Run these cases instead of the ones in tests.json (same spec: method, compare mode, design flag). */
+  cases?: unknown[];
 }
 
 const MAX_STDOUT = 4000;
@@ -91,7 +94,8 @@ export async function runJavaTests(problemDir: string, opts: RunOptions = {}): P
   const usedReference = !!opts.solutionFile;
   if (!fs.existsSync(testsFile)) return emptyResult(start, usedReference, `No tests.json in ${problemDir}`);
 
-  const tests = JSON.parse(fs.readFileSync(testsFile, 'utf8')) as { cases: unknown[] };
+  const spec = JSON.parse(fs.readFileSync(testsFile, 'utf8')) as { cases: unknown[] };
+  const tests = opts.cases ? { ...spec, cases: opts.cases } : spec;
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'prepcoach-'));
   const buildDir = path.join(work, 'build');
   const srcDir = path.join(work, 'src');
@@ -119,7 +123,8 @@ export async function runJavaTests(problemDir: string, opts: RunOptions = {}): P
         maxBuffer: 4 * 1024 * 1024,
       });
     } catch (e: any) {
-      const raw = String(e.stderr || e.message);
+      // JVM start-up failures (e.g. low memory) print to stdout, leaving stderr empty
+      const raw = String(e.stderr || e.stdout || e.message);
       const cleaned = raw
         .split(/\r?\n/)
         .filter((l) => !/^Note: /.test(l))
@@ -129,11 +134,13 @@ export async function runJavaTests(problemDir: string, opts: RunOptions = {}): P
       return emptyResult(start, usedReference, cleaned);
     }
 
+    const runTests = opts.cases ? path.join(work, 'tests.json') : testsFile;
+    if (opts.cases) fs.writeFileSync(runTests, JSON.stringify(tests));
     const resultsFile = path.join(work, 'results.json');
     const processTimeout = tests.cases.length * (timeoutMs + 500) + 15000;
     let stdout = '';
     try {
-      const r = await run(javaBin('java'), ['-Dfile.encoding=UTF-8', '-cp', buildDir, 'PrepRunner', testsFile, resultsFile, String(timeoutMs)], {
+      const r = await run(javaBin('java'), ['-Dfile.encoding=UTF-8', '-cp', buildDir, 'PrepRunner', runTests, resultsFile, String(timeoutMs)], {
         timeout: processTimeout,
         maxBuffer: 16 * 1024 * 1024,
       });
@@ -147,7 +154,7 @@ export async function runJavaTests(problemDir: string, opts: RunOptions = {}): P
     }
 
     const parsed = JSON.parse(fs.readFileSync(resultsFile, 'utf8')) as { passed: number; total: number; cases: CaseResult[] };
-    const firstFailure = parsed.cases.find((c) => c.status !== 'pass') ?? null;
+    const firstFailure = parsed.cases.find((c) => c.status !== 'pass' && c.status !== 'ran') ?? null;
     return {
       ranAt: new Date().toISOString(),
       compiled: true,

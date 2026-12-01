@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CaseResult, RunResult } from '../api';
 
-const ICON: Record<CaseResult['status'], string> = { pass: '✓', fail: '✗', timeout: '⏱', error: '!' };
+const ICON: Record<CaseResult['status'], string> = { pass: '✓', fail: '✗', timeout: '⏱', error: '!', ran: '▸' };
 
 const show = (v: unknown) => {
   const s = JSON.stringify(v);
@@ -22,8 +22,8 @@ function CaseRow({ c, open, onToggle }: { c: CaseResult; open: boolean; onToggle
       {open && (
         <div className="case-body">
           <div><label>input</label><pre>{show(c.input)}</pre></div>
-          <div><label>expected</label><pre>{show(c.expected)}</pre></div>
-          {c.status === 'fail' && <div><label>actual</label><pre>{show(c.actual)}</pre></div>}
+          {c.status !== 'ran' && <div><label>expected</label><pre>{show(c.expected)}</pre></div>}
+          {(c.status === 'fail' || c.status === 'ran') && <div><label>{c.status === 'ran' ? 'output' : 'actual'}</label><pre>{show(c.actual)}</pre></div>}
           {c.error && <div><label>{c.status === 'fail' ? 'note' : 'error'}</label><pre className="err">{c.error}</pre></div>}
         </div>
       )}
@@ -31,16 +31,30 @@ function CaseRow({ c, open, onToggle }: { c: CaseResult; open: boolean; onToggle
   );
 }
 
-export default function ResultsPanel({ result, running }: { result: RunResult | null; running: boolean }) {
+export default function ResultsPanel({
+  result,
+  running,
+  emptyText,
+}: {
+  result: RunResult | null;
+  running: boolean;
+  emptyText?: string;
+}) {
   const [open, setOpen] = useState<Set<number>>(new Set());
 
-  // Auto-expand the first failing case of each new run.
+  // Auto-expand the first failing case of each new run, and every ungraded custom case (its output is the point).
   useEffect(() => {
-    setOpen(new Set(result?.firstFailure ? [result.firstFailure.index] : []));
+    const ran = result?.cases.filter((c) => c.status === 'ran').map((c) => c.index) ?? [];
+    setOpen(new Set([...(result?.firstFailure ? [result.firstFailure.index] : []), ...ran]));
   }, [result?.ranAt]);
 
   if (running && !result) return <div className="results-empty">Compiling and running…</div>;
-  if (!result) return <div className="results-empty">No test run yet. Press <b>Run tests</b> (Ctrl+Enter).</div>;
+  if (!result)
+    return <div className="results-empty">{emptyText ?? <>No test run yet. Press <b>Run tests</b> (Ctrl+Enter).</>}</div>;
+
+  const ranCount = result.cases.filter((c) => c.status === 'ran').length;
+  const graded = result.total - ranCount;
+  const allGradedPassed = result.passed === graded;
 
   const toggle = (i: number) =>
     setOpen((s) => {
@@ -58,8 +72,9 @@ export default function ResultsPanel({ result, running }: { result: RunResult | 
         </>
       ) : (
         <>
-          <div className={`summary ${result.allPassed ? 'pass' : 'fail'}`}>
-            {result.allPassed ? 'All tests passed' : 'Tests failing'} · {result.passed}/{result.total}
+          <div className={`summary ${graded === 0 ? '' : allGradedPassed ? 'pass' : 'fail'}`}>
+            {graded > 0 && <>{allGradedPassed ? 'All tests passed' : 'Tests failing'} · {result.passed}/{graded}</>}
+            {ranCount > 0 && <>{graded > 0 ? ' · ' : ''}Ran {ranCount} case{ranCount === 1 ? '' : 's'} without an expected value</>}
             <span className="muted"> · runtime {result.runtimeMs} ms · {new Date(result.ranAt).toLocaleTimeString()}</span>
           </div>
           <ul className="cases">

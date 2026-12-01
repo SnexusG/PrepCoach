@@ -30,6 +30,17 @@ export async function runProblemTests(
   return result;
 }
 
+/**
+ * Runs the user's Solution.java against cases they typed (custom input, optional expected). Nothing is saved:
+ * no `.results.json`, no attempt update, so it never affects ratings or the tutor's view of the real tests.
+ */
+export async function runCustomTests(cfg: PrepConfig, slug: string, cases: unknown[]): Promise<ProblemRunResult> {
+  const files = problemFiles(slug);
+  if (!fs.existsSync(files.tests)) throw new Error(`No tests.json for "${slug}" yet — generate the problem files first.`);
+  const r = await runJavaTests(files.dir, { cases, timeoutMs: cfg.runner.perTestTimeoutMs });
+  return { slug, ...r };
+}
+
 /** Last saved test run for a problem (written by the CLI or the web server), or null. */
 export function readLastResults(slug: string): ProblemRunResult | null {
   const f = problemFiles(slug).results;

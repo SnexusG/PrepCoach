@@ -1,6 +1,6 @@
 // Types mirror the server JSON (which mirrors @prepcoach/core).
 export type Difficulty = 'easy' | 'medium' | 'hard';
-export type CaseStatus = 'pass' | 'fail' | 'timeout' | 'error';
+export type CaseStatus = 'pass' | 'fail' | 'timeout' | 'error' | 'ran';
 
 export interface Problem {
   slug: string;
@@ -63,6 +63,8 @@ export interface ProblemData extends ProblemState {
   statement: string | null;
   solution: string | null;
   lastResults: RunResult | null;
+  /** How to type custom cases (first test case as a sample line); null until tests.json exists. */
+  custom: { design: boolean; sample: string } | null;
 }
 
 export interface Meta {
@@ -100,6 +102,8 @@ export const api = {
   save: (slug: string, code: string, baseMtime: number | null, force = false) =>
     call<{ mtime: number }>(`${p(slug)}/solution`, { method: 'PUT', body: JSON.stringify({ code, baseMtime, force }) }),
   run: (slug: string) => call<ProblemState & { result: RunResult }>(`${p(slug)}/run`, { method: 'POST' }),
+  runCustom: (slug: string, cases: unknown[]) =>
+    call<{ result: RunResult }>(`${p(slug)}/run-custom`, { method: 'POST', body: JSON.stringify({ cases }) }),
   activity: (slug: string) => call<{ recorded: boolean }>(`${p(slug)}/activity`, { method: 'POST', body: '{}' }),
 };
 
