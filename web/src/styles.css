@@ -1,17 +1,22 @@
 :root {
-  --bg: #16181d;
-  --panel: #1e2127;
-  --panel-2: #252830;
-  --border: #30343d;
-  --text: #e3e6eb;
-  --muted: #8b93a1;
-  --accent: #5b9dff;
-  --pass: #3fb27f;
-  --fail: #e5534b;
-  --warn: #d4a72c;
-  --easy: #3fb27f;
-  --medium: #d4a72c;
-  --hard: #e5534b;
+  /* dark slate + code green (progress, solves, primary action) + amber (streaks, badges) */
+  --bg: #0f172a;
+  --panel: #192134;
+  --panel-2: #222c42;
+  --border: rgba(255, 255, 255, 0.08);
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --accent: #22c55e;
+  --accent-soft: rgba(34, 197, 94, 0.14);
+  --on-accent: #0f172a;
+  --reward: #f59e0b;
+  --pass: #22c55e;
+  --fail: #f87171;
+  --warn: #f59e0b;
+  --easy: #22c55e;
+  --medium: #f59e0b;
+  --hard: #f87171;
+  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: 'JetBrains Mono', Consolas, 'Cascadia Code', monospace;
   color-scheme: dark;
 }
@@ -21,7 +26,7 @@ html, body, #root { height: 100%; margin: 0; }
 body {
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font: 14px/1.5 var(--font);
 }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
@@ -222,7 +227,7 @@ button.mic.on { background: #4a2323; border-color: var(--fail); }
 .t-voice { flex: 1; min-height: 0; overflow: auto; padding: 14px 10px; display: flex; flex-direction: column; gap: 10px; }
 .t-caption {
   align-self: center; max-width: 92%; padding: 6px 12px; border-radius: 10px; text-align: center;
-  background: #23395d; opacity: 0; transition: opacity 0.4s ease; overflow-wrap: anywhere;
+  background: var(--accent-soft); opacity: 0; transition: opacity 0.4s ease; overflow-wrap: anywhere;
 }
 .t-caption.on { opacity: 0.85; }
 .t-caption.live { font-style: italic; opacity: 0.6; }
@@ -237,7 +242,7 @@ button.mic.on { background: #4a2323; border-color: var(--fail); }
 .t-msg pre { background: var(--bg); padding: 8px; border-radius: 6px; overflow-x: auto; font-size: 12px; }
 .t-msg table { border-collapse: collapse; font-size: 12px; }
 .t-msg th, .t-msg td { border: 1px solid var(--border); padding: 2px 6px; }
-.t-msg.user { align-self: flex-end; background: #23395d; }
+.t-msg.user { align-self: flex-end; background: var(--accent-soft); }
 .t-msg.user.interim { opacity: 0.6; font-style: italic; }
 .t-msg.bot { align-self: flex-start; background: var(--panel-2); }
 .t-msg.bot.streaming { border-left: 2px solid var(--accent); }

@@ -45,7 +45,7 @@ export const sounds = {
 
 export const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
-const COLORS = ['#5b9dff', '#a6ccf8', '#3fb27f', '#d4a72c', '#e3e6eb'];
+const COLORS = ['#22c55e', '#86efac', '#f59e0b', '#fcd34d', '#f1f5f9'];
 
 export const confettiFx = {
   /** A modest burst (rare badge). */
