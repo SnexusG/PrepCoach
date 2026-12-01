@@ -67,7 +67,7 @@ Set a goal with `prep set --target-date 2027-02-28` (or on the dashboard); `--ta
 ## `tutor` (voice tutor)
 | Key | Default | Meaning |
 |---|---|---|
-| `model` | `null` | Claude model alias for the headless tutor (`null` = your Claude Code default) |
+| `model` | `sonnet` | Claude model alias for the headless tutor (`null` = your Claude Code default) |
 | `permissionMode` | `auto` | headless sessions can't show permission prompts: `auto` lets Claude Code's classifier decide, `dontAsk` allows only `allowedTools` |
 | `allowedTools` | `npx prep`, Read, Glob, Grep, edits under `problems/` | always-allowed tools (Claude Code permission-rule syntax) |
 | `tts` | `kokoro` | `kokoro` = local neural voice; `browser` = the browser's built-in voices only |

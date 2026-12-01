@@ -83,7 +83,7 @@
   },
   "ports": { "web": 5173, "api": 5175 },
   "tutor": {
-    "model": null,
+    "model": "sonnet",
     "permissionMode": "auto",
     "allowedTools": ["Bash(npx prep:*)", "Read", "Glob", "Grep", "Edit(problems/**)", "Write(problems/**)"],
     "tts": "kokoro",
