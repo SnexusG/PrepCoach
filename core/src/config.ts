@@ -27,6 +27,8 @@ export interface PrepConfig {
       independence: number;
     };
     partialCorrectnessFactor: number;
+    /** Outcome an abandoned attempt scores in the Elo update (0 = a full loss against the problem). */
+    abandonOutcome: number;
     hintCaps: number[];
     hintNames: string[];
     confidence: { lowAttempts: number; fullAttempts: number; minWeight: number };
@@ -221,6 +223,7 @@ export function validateConfig(cfg: PrepConfig): void {
   const w = cfg.rating.rubricWeights;
   const sum = w.correctness + w.optimality + w.approach + w.codeQuality + w.communication + w.independence;
   if (Math.abs(sum - 1) > 1e-6) errors.push(`rating.rubricWeights must sum to 1 (got ${sum})`);
+  if (!(cfg.rating.abandonOutcome >= 0 && cfg.rating.abandonOutcome <= 1)) errors.push('rating.abandonOutcome must be between 0 and 1');
   if (cfg.rating.hintCaps.length !== 5) errors.push('rating.hintCaps must have 5 entries (hint levels 0-4)');
   if (cfg.rating.hintNames.length !== cfg.rating.hintCaps.length) errors.push('rating.hintNames must match hintCaps length');
   for (let i = 1; i < cfg.rating.hintCaps.length; i++) {

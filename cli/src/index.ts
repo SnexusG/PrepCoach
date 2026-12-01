@@ -425,11 +425,15 @@ program
 // ---------------- abandon ----------------
 program
   .command('abandon <slug>')
-  .description('abandon the open attempt: no rating change, problem stays unsolved and comes back later')
+  .description('abandon the open attempt: counts as a loss in the rating; the problem stays unsolved and comes back later')
   .option('--summary <text>', 'why / where you got stuck')
   .action((slug, o) => {
     const a = abandonAttempt(db(), cfg, slug, { summary: o.summary });
-    out(a, () => `Abandoned attempt #${a.id} on ${slug} after ${mmss(a.activeTimeSec)} active. No rating change; it stays unsolved and will be offered again in a later session.`);
+    out(a, () => [
+      `Abandoned attempt #${a.id} on ${slug} after ${mmss(a.activeTimeSec)} active. Scored as a loss (outcome ${cfg.rating.abandonOutcome}); it stays unsolved and will be offered again in a later session.`,
+      ...a.changes.map((c) => `  ${c.topic}${c.isPrimary ? '' : ' (secondary)'}: ${c.before.toFixed(1)} → ${c.after.toFixed(1)} (${c.delta >= 0 ? '+' : ''}${c.delta.toFixed(1)})`),
+      `  Overall: ${a.overallBefore.toFixed(1)} → ${a.overallAfter.toFixed(1)}`,
+    ]);
   });
 
 // ---------------- weakness ----------------

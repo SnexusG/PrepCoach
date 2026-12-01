@@ -151,18 +151,30 @@ function finishActiveTime(db: DB, cfg: PrepConfig, a: AttemptRow, now: Date): nu
   return attemptActiveSeconds(db, cfg, a.id, a.startedAt, now.toISOString());
 }
 
-/** Abandon: marked unsolved, no rating change, no review scheduled. */
-export function abandonAttempt(db: DB, cfg: PrepConfig, slug: string, opts: { summary?: string; now?: Date } = {}): AttemptRow {
+export interface AbandonResult extends AttemptRow {
+  /** Elo changes from scoring the give-up as rating.abandonOutcome (a loss against the problem by default). */
+  changes: RatingChange[];
+  overallBefore: number;
+  overallAfter: number;
+}
+
+/**
+ * Abandon: the problem stays unsolved (re-served in a later session) and no review is scheduled, but it counts as
+ * a loss against the problem — Elo is updated with outcome = rating.abandonOutcome, like a submission scoring that.
+ */
+export function abandonAttempt(db: DB, cfg: PrepConfig, slug: string, opts: { summary?: string; now?: Date } = {}): AbandonResult {
   const a = requireOpenAttempt(db, slug);
+  const problem = getProblem(db, slug);
   const now = opts.now ?? new Date();
-  db.transaction(() => {
+  return db.transaction((): AbandonResult => {
+    const elo = applyRatingUpdate(db, cfg, problem, a, cfg.rating.abandonOutcome, now.toISOString());
     const active = finishActiveTime(db, cfg, a, now);
     db.prepare(
       `UPDATE attempts SET status = 'abandoned', finished_at = ?, solve_time_sec = ?, active_time_sec = ?, tutor_summary = ?
        WHERE id = ?`,
     ).run(now.toISOString(), elapsedSec(a.startedAt, now), active, opts.summary ?? null, a.id);
+    return { ...getAttempt(db, a.id), ...elo };
   })();
-  return getAttempt(db, a.id);
 }
 
 export interface TopicRating {
@@ -256,58 +268,7 @@ export function recordAttempt(db: DB, cfg: PrepConfig, params: RecordAttemptPara
 
   return db.transaction((): RecordAttemptResult => {
     const activeTimeSec = finishActiveTime(db, cfg, attempt, now);
-    const overallBefore = computeOverallRating(db, cfg, track);
-
-    // Elo updates: primary topic at full weight, secondary topics at reduced weight.
-    const targets: { name: string; isPrimary: boolean }[] = [
-      { name: problem.topic, isPrimary: true },
-      ...problem.secondaryTopics
-        .filter((t) => t.toLowerCase() !== problem.topic.toLowerCase())
-        .map((name) => ({ name, isPrimary: false })),
-    ];
-    const getRating = db.prepare(
-      `SELECT r.topic_id AS topicId, t.name, r.rating, r.attempts_count AS attempts
-       FROM ratings r JOIN topics t ON t.id = r.topic_id WHERE t.track = ? AND lower(t.name) = lower(?)`,
-    );
-    const setRating = db.prepare(
-      'UPDATE ratings SET rating = ?, attempts_count = attempts_count + ?, last_updated = ? WHERE topic_id = ?',
-    );
-    const insChange = db.prepare(
-      `INSERT INTO attempt_rating_changes (attempt_id, topic_id, is_primary, weight, expected, k, rating_before, rating_after)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    );
-    const insHistory = db.prepare(
-      'INSERT INTO rating_history (track, topic_id, rating, recorded_at, attempt_id) VALUES (?, ?, ?, ?, ?)',
-    );
-
-    const changes: RatingChange[] = [];
-    for (const target of targets) {
-      const r = getRating.get(track, target.name) as
-        | { topicId: number; name: string; rating: number; attempts: number }
-        | undefined;
-      if (!r) continue; // unknown secondary tag: ignore rather than fail the whole record
-      const weight = updateWeight(target.isPrimary, attempt.isReview, cfg);
-      const elo = eloUpdate(
-        { topicRating: r.rating, problemRating: problem.difficultyRating, outcome: outcome.score, attemptsCount: r.attempts, weight },
-        cfg,
-      );
-      setRating.run(elo.newRating, target.isPrimary ? 1 : 0, ts, r.topicId);
-      insChange.run(attempt.id, r.topicId, target.isPrimary ? 1 : 0, weight, elo.expected, elo.k, r.rating, elo.newRating);
-      insHistory.run(track, r.topicId, elo.newRating, ts, attempt.id);
-      changes.push({
-        topic: r.name,
-        isPrimary: target.isPrimary,
-        before: r.rating,
-        after: elo.newRating,
-        delta: elo.delta,
-        expected: elo.expected,
-        k: elo.k,
-        weight,
-      });
-    }
-
-    const overallAfter = computeOverallRating(db, cfg, track);
-    insHistory.run(track, null, overallAfter, ts, attempt.id);
+    const { changes, overallBefore, overallAfter } = applyRatingUpdate(db, cfg, problem, attempt, outcome.score, ts);
 
     db.prepare(
       `UPDATE attempts SET status = 'completed', finished_at = ?, solve_time_sec = ?, active_time_sec = ?, hints_used = ?,
@@ -388,6 +349,74 @@ export function recordAttempt(db: DB, cfg: PrepConfig, params: RecordAttemptPara
       weaknesses,
     };
   })();
+}
+
+/**
+ * Elo write shared by recordAttempt and abandonAttempt: primary topic at full weight, secondary topics at
+ * secondaryTopicWeight (both scaled by reviewWeight for a review), plus rating history rows. Call inside a transaction.
+ */
+function applyRatingUpdate(
+  db: DB,
+  cfg: PrepConfig,
+  problem: ProblemRow,
+  attempt: AttemptRow,
+  score: number,
+  ts: string,
+): { changes: RatingChange[]; overallBefore: number; overallAfter: number } {
+  const track = problem.track;
+  const overallBefore = computeOverallRating(db, cfg, track);
+
+  // Elo updates: primary topic at full weight, secondary topics at reduced weight.
+  const targets: { name: string; isPrimary: boolean }[] = [
+    { name: problem.topic, isPrimary: true },
+    ...problem.secondaryTopics
+      .filter((t) => t.toLowerCase() !== problem.topic.toLowerCase())
+      .map((name) => ({ name, isPrimary: false })),
+  ];
+  const getRating = db.prepare(
+    `SELECT r.topic_id AS topicId, t.name, r.rating, r.attempts_count AS attempts
+     FROM ratings r JOIN topics t ON t.id = r.topic_id WHERE t.track = ? AND lower(t.name) = lower(?)`,
+  );
+  const setRating = db.prepare(
+    'UPDATE ratings SET rating = ?, attempts_count = attempts_count + ?, last_updated = ? WHERE topic_id = ?',
+  );
+  const insChange = db.prepare(
+    `INSERT INTO attempt_rating_changes (attempt_id, topic_id, is_primary, weight, expected, k, rating_before, rating_after)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const insHistory = db.prepare(
+    'INSERT INTO rating_history (track, topic_id, rating, recorded_at, attempt_id) VALUES (?, ?, ?, ?, ?)',
+  );
+
+  const changes: RatingChange[] = [];
+  for (const target of targets) {
+    const r = getRating.get(track, target.name) as
+      | { topicId: number; name: string; rating: number; attempts: number }
+      | undefined;
+    if (!r) continue; // unknown secondary tag: ignore rather than fail the whole record
+    const weight = updateWeight(target.isPrimary, attempt.isReview, cfg);
+    const elo = eloUpdate(
+      { topicRating: r.rating, problemRating: problem.difficultyRating, outcome: score, attemptsCount: r.attempts, weight },
+      cfg,
+    );
+    setRating.run(elo.newRating, target.isPrimary ? 1 : 0, ts, r.topicId);
+    insChange.run(attempt.id, r.topicId, target.isPrimary ? 1 : 0, weight, elo.expected, elo.k, r.rating, elo.newRating);
+    insHistory.run(track, r.topicId, elo.newRating, ts, attempt.id);
+    changes.push({
+      topic: r.name,
+      isPrimary: target.isPrimary,
+      before: r.rating,
+      after: elo.newRating,
+      delta: elo.delta,
+      expected: elo.expected,
+      k: elo.k,
+      weight,
+    });
+  }
+
+  const overallAfter = computeOverallRating(db, cfg, track);
+  insHistory.run(track, null, overallAfter, ts, attempt.id);
+  return { changes, overallBefore, overallAfter };
 }
 
 /** Per-problem status for selection and dashboards. */

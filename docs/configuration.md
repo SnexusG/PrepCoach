@@ -15,6 +15,7 @@ Changing rating constants affects **future** attempts only; past rating changes 
 | `reviewWeight` | 0.5 | rating weight of a review attempt |
 | `rubricWeights` | correctness 0.35, optimality 0.2, approach 0.15, codeQuality 0.1, communication 0.1, independence 0.1 | outcome = weighted rubric; **must sum to 1** |
 | `partialCorrectnessFactor` | 0.7 | correctness credit when some (not all) tests pass is `passed/total × 0.7` |
+| `abandonOutcome` | 0 | outcome an abandoned attempt scores in the Elo update: 0 = a full loss against the problem (rating drops by `K × expected`); the problem still stays unsolved and gets no review |
 | `hintCaps` | 1, 0.85, 0.7, 0.5, 0.25 | max outcome after hint level 0–4 (non-increasing, 5 entries) |
 | `hintNames` | none, nudge, pattern, approach, full solution | display names of hint levels |
 | `confidence.lowAttempts` / `fullAttempts` / `minWeight` | 3 / 10 / 0.1 | topics with < 3 attempts are flagged low-confidence; confidence weight ramps to 1 at 10 attempts (used for the overall rating) |

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../config';
+import { expectedScore } from '../rating';
 import { openDb, seed, topicId, type DB } from '../db';
 import {
   abandonAttempt,
@@ -171,12 +172,20 @@ describe('recordAttempt', () => {
 });
 
 describe('abandonAttempt', () => {
-  it('records the attempt as abandoned with no rating change or review, and the problem stays unsolved', () => {
+  it('counts as a loss in the rating, schedules no review, and the problem stays unsolved', () => {
     startAttempt(db, 'number-of-islands', { now: t0 });
     const a = abandonAttempt(db, cfg, 'number-of-islands', { summary: 'stuck on approach', now: t1 });
     expect(a).toMatchObject({ status: 'abandoned', solveTimeSec: 1500, tutorSummary: 'stuck on approach' });
-    expect(rating('Graphs')).toMatchObject({ rating: 1200, attempts: 0 });
-    expect(db.prepare('SELECT COUNT(*) AS n FROM rating_history').get()).toEqual({ n: 0 });
+    // Elo with outcome = abandonOutcome (0): a medium (1400) against a fresh 1200 topic, provisional K.
+    const expected = expectedScore(1400, 1200);
+    const delta = cfg.rating.kFactor.provisional * (cfg.rating.abandonOutcome - expected);
+    expect(delta).toBeLessThan(0);
+    expect(a.changes[0]).toMatchObject({ topic: 'Graphs', isPrimary: true, before: 1200 });
+    expect(a.changes[0].delta).toBeCloseTo(delta, 1);
+    expect(rating('Graphs').rating).toBeCloseTo(1200 + delta, 1);
+    expect(rating('Graphs').attempts).toBe(1);
+    expect(a.overallAfter).toBeLessThan(a.overallBefore);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM rating_history WHERE topic_id IS NULL').get()).toEqual({ n: 1 });
     expect(db.prepare('SELECT COUNT(*) AS n FROM review_queue').get()).toEqual({ n: 0 });
     const st = problemStatuses(db, 'neetcode150').find((p) => p.slug === 'number-of-islands')!;
     expect(st.status).toBe('abandoned');
