@@ -118,13 +118,21 @@ export async function runJavaTests(problemDir: string, opts: RunOptions = {}): P
       sources.push(ref);
     }
 
-    try {
-      await run(javaBin('javac'), ['-encoding', 'UTF-8', '-nowarn', '-Xlint:none', '-d', buildDir, ...sources], {
+    // -J-Xmx caps javac's heap so it still starts when the machine is short on memory
+    const compile = () =>
+      run(javaBin('javac'), ['-J-Xmx512m', '-encoding', 'UTF-8', '-nowarn', '-Xlint:none', '-d', buildDir, ...sources], {
         maxBuffer: 4 * 1024 * 1024,
       });
+    try {
+      // a javac that dies silently (no output) is usually transient memory pressure: retry once
+      await compile().catch((e: any) => (e.stderr || e.stdout ? Promise.reject(e) : compile()));
     } catch (e: any) {
       // JVM start-up failures (e.g. low memory) print to stdout, leaving stderr empty
-      const raw = String(e.stderr || e.stdout || e.message);
+      const raw = String(
+        e.stderr ||
+          e.stdout ||
+          `javac exited with code ${e.code ?? '?'}${e.signal ? ` (signal ${e.signal})` : ''} and printed nothing - the machine is probably low on memory. Close some apps and run again.`,
+      );
       const cleaned = raw
         .split(/\r?\n/)
         .filter((l) => !/^Note: /.test(l))
