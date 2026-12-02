@@ -48,8 +48,13 @@ describe('spaced repetition', () => {
   });
 
   it('counts only real struggles', () => {
-    const clean = { outcome: 0.85, hintsUsed: 1, testsPassed: 14, testsTotal: 14, approach: 0.5, independence: 0.6 };
+    const clean = { outcome: 0.85, hintsUsed: 1, testsPassed: 14, testsTotal: 14, approach: 0.7, independence: 0.8 };
     expect(struggleReasons(clean, cfg)).toEqual([]); // a nudge, a bit of probing: still a clean solve
+    // reached the solution through the tutor's steering: reviewed
+    expect(struggleReasons({ ...clean, approach: 0.5, independence: 0.5 }, cfg)).toEqual([
+      'approach needed heavy steering (0.5)',
+      'low independence (0.5)',
+    ]);
     expect(struggleReasons({ ...clean, testsPassed: 12 }, cfg)).toEqual(['tests 12/14']);
     expect(struggleReasons({ ...clean, hintsUsed: 2 }, cfg)).toEqual(['hint level 2 (pattern)']);
     expect(struggleReasons({ ...clean, approach: 0.4 }, cfg)).toEqual(['approach needed heavy steering (0.4)']);

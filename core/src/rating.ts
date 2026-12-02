@@ -61,6 +61,12 @@ export function computeCorrectness(
   return ratio === 1 ? 1 : ratio * cfg.rating.partialCorrectnessFactor;
 }
 
+/** Max outcome after tutor steering without formal hints: 1 at independence 1, `steeringCapFloor` at 0. */
+export function steeringCap(independence: number | undefined, cfg: PrepConfig): number {
+  const floor = cfg.rating.steeringCapFloor;
+  return floor + (1 - floor) * clamp01(independence ?? 1);
+}
+
 export function computeIndependence(hints: number, cfg: PrepConfig, tutorScore = 1): number {
   const h = normalizeHints(hints, cfg);
   return clamp01(tutorScore) * (1 - h / maxHintLevel(cfg));
@@ -83,7 +89,7 @@ export function computeOutcome(input: OutcomeInput, cfg: PrepConfig): OutcomeRes
     w.codeQuality * components.codeQuality +
     w.communication * components.communication +
     w.independence * components.independence;
-  const cap = hintCap(input.hintsUsed, cfg);
+  const cap = Math.min(hintCap(input.hintsUsed, cfg), steeringCap(input.rubric.independence, cfg));
   return { score: round(Math.min(raw, cap)), raw: round(raw), cap, components };
 }
 

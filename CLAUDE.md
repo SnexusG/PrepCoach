@@ -106,7 +106,10 @@ Correctness is computed by the CLI from tests; independence is scaled by hints a
 | `approach` | clear correct plan before coding, pattern identified unprompted | plan needed probing to become correct | no plan / coded blind |
 | `codeQuality` | clean, idiomatic Java, good names, edge cases handled in code | works but messy or misses idioms | hard to follow |
 | `communication` | stated complexity unprompted, walked an example, handled follow-ups well | some of these after prompting | none |
-| `independence` (optional, default 1) | no steering beyond logged hints | needed heavy Socratic steering | — |
+| `independence` | no steering beyond logged hints | needed heavy Socratic steering | you led them to the whole solution |
+Always score `independence`. If the user reached the approach or fix through your leading questions rather than on
+their own, score it honestly below 1 even with no `/hint` logged: the CLI caps the outcome by it (0.5 caps at 0.7,
+like a pattern hint), and below 0.75 (or `approach` below 0.6) the problem is scheduled for review.
 Be honest and consistent — the rating is only useful if the rubric is calibrated.
 
 ## Weaknesses

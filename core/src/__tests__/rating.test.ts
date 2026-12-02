@@ -66,6 +66,14 @@ describe('outcome score', () => {
     expect(full.score).toBe(0.25);
   });
 
+  it('caps the outcome by tutor steering, like a hint', () => {
+    const steered = computeOutcome({ rubric: { ...perfect, independence: 0.5 }, testsPassed: 10, testsTotal: 10, hintsUsed: 0 }, cfg);
+    expect(steered.cap).toBeCloseTo(0.7);
+    expect(steered.score).toBeCloseTo(0.7);
+    const both = computeOutcome({ rubric: { ...perfect, independence: 0.5 }, testsPassed: 10, testsTotal: 10, hintsUsed: 3 }, cfg);
+    expect(both.cap).toBe(0.5); // the stricter cap wins
+  });
+
   it('cap does not raise a weak raw score', () => {
     const r = computeOutcome(
       { rubric: { optimality: 0, approach: 0, codeQuality: 0, communication: 0 }, testsPassed: 0, testsTotal: 10, hintsUsed: 1 },

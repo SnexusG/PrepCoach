@@ -18,6 +18,7 @@ Changing rating constants affects **future** attempts only; past rating changes 
 | `abandonOutcome` | 0 | outcome an abandoned attempt scores in the Elo update: 0 = a full loss against the problem (rating drops by `K × expected`); the problem still stays unsolved and gets no review |
 | `hintCaps` | 1, 0.85, 0.7, 0.5, 0.25 | max outcome after hint level 0–4 (non-increasing, 5 entries) |
 | `hintNames` | none, nudge, pattern, approach, full solution | display names of hint levels |
+| `steeringCapFloor` | 0.4 | caps the outcome when the tutor steered you to the solution without formal hints: max outcome = `0.4 + 0.6 × independence` (tutor-scored), so heavy steering (0.5) caps like a pattern hint (0.7). The lower of this and the hint cap applies |
 | `confidence.lowAttempts` / `fullAttempts` / `minWeight` | 3 / 10 / 0.1 | topics with < 3 attempts are flagged low-confidence; confidence weight ramps to 1 at 10 attempts (used for the overall rating) |
 | `labels` | Beginner 0 · Developing 1200 · Interview-ready 1400 · Strong 1600 · Expert 1800 | rating levels (ascending `min`), each with an optional one-line `meaning` shown on the dashboard's level scale |
 
@@ -33,7 +34,7 @@ weighted average of topic ratings by `frequencyWeight × confidence`.
 | `reviewPassThreshold` | 0.6 | a review at or above this grows the interval (× ease); below resets it to 1 day and lowers ease |
 | `initialEase` / `minEase` / `maxEase` | 2.0 / 1.3 / 2.5 | SM-2-style interval multiplier |
 | `maxIntervalDays` | 60 | cap |
-| `struggle` | outcomeBelow 0.7 · hintLevelAtLeast 2 · approachBelow 0.5 · independenceBelow 0.5 | **only problems you struggled with are reviewed**: an attempt counts as a struggle if any test failed, you took a hint at this level or higher (2 = the pattern was named), the tutor scored `approach` or `independence` below these, or the outcome is below `outcomeBelow`. Clean solves are not scheduled |
+| `struggle` | outcomeBelow 0.7 · hintLevelAtLeast 2 · approachBelow 0.6 · independenceBelow 0.75 | **only problems you struggled with are reviewed**: an attempt counts as a struggle if any test failed, you took a hint at this level or higher (2 = the pattern was named), the tutor scored `approach` or `independence` below these, or the outcome is below `outcomeBelow`. Clean solves are not scheduled |
 | `graduateAfterCleanReviews` | 1 | clean reviews in a row that take a problem out of the queue (a clean fresh re-solve also removes it) |
 
 ## `selection`
