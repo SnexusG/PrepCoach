@@ -266,10 +266,20 @@ export function TutorProvider({ children }: { children: ReactNode }) {
 
   // ---- server events ----
   useEffect(() => {
-    const es = new EventSource('/api/tutor/events');
-    es.onopen = () => setConnected(true);
-    es.onerror = () => setConnected(false);
-    es.onmessage = (msg) => {
+    let es: EventSource;
+    let retry: number | undefined;
+    const open = () => {
+      es = new EventSource('/api/tutor/events');
+      es.onopen = () => setConnected(true);
+      es.onerror = () => {
+        setConnected(false);
+        // The browser gives up for good on an HTTP error (the dev proxy answers 500 while the API restarts);
+        // reopen ourselves. The fresh snapshot brings back anything missed meanwhile.
+        if (es.readyState === EventSource.CLOSED) retry = window.setTimeout(open, 2000);
+      };
+      es.onmessage = onMessage;
+    };
+    const onMessage = (msg: MessageEvent) => {
       const e = JSON.parse(msg.data);
       switch (e.type) {
         case 'snapshot':
@@ -316,7 +326,11 @@ export function TutorProvider({ children }: { children: ReactNode }) {
           break;
       }
     };
-    return () => es.close();
+    open();
+    return () => {
+      window.clearTimeout(retry);
+      es.close();
+    };
   }, [myId, navigate, speaker, hush]);
 
   const api: TutorApi = {
