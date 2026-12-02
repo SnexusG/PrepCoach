@@ -37,12 +37,13 @@ export default function RewardOverlay() {
   const dismissed = useRef<string | null>(null);
 
   useEffect(() => {
-    if (data && !data.empty && !shown && dismissed.current !== data.until) setShown(data);
+    // Keyed on `since`: polls keep arriving while the card is open, each with a fresh `until`, until the ack lands.
+    if (data && !data.empty && !shown && dismissed.current !== data.since) setShown(data);
   }, [data, shown]);
 
   const close = useCallback(() => {
     if (!shown) return;
-    dismissed.current = shown.until;
+    dismissed.current = shown.since;
     void gameApi.ack(shown.until).catch(() => {});
     setShown(null);
   }, [shown]);
