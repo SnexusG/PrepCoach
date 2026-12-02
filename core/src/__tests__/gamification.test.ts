@@ -129,6 +129,74 @@ describe('achievements and levels', () => {
   });
 });
 
+describe('consistency and fun badges', () => {
+  const ctxFor = (h: History) => ({ h, cfg, streak: computeStreak(h, cfg, now), questDays: [] });
+  const get = (h: History, id: string) => achievements(ctxFor(h)).find((a) => a.id === id)!;
+  const on = (days: number[], o: Partial<HistAttempt> = {}) => hist({ attempts: days.map((d) => solve(d, o)) });
+
+  it('Weekly Rhythm needs 3+ solves in 4 back-to-back Monday weeks', () => {
+    const weeks = [25, 24, 23, 18, 17, 16, 11, 10, 9, 4, 3, 2]; // weeks of Nov 2, 9, 16, 23
+    expect(get(on(weeks), 'weekly-rhythm').unlockedAt).toBe(ago(2));
+    const thin = weeks.filter((d) => d !== 16); // week of Nov 9 drops to 2 solves
+    expect(get(on(thin), 'weekly-rhythm')).toMatchObject({ unlockedAt: null, progress: [2, 4] });
+  });
+
+  it('Never Miss Twice counts returns after exactly one missed day', () => {
+    expect(get(on([10, 8, 6, 4, 2, 0]), 'never-miss-twice').unlockedAt).toBe(ago(0));
+    expect(get(on([10, 7, 4, 1]), 'never-miss-twice').progress).toEqual([0, 5]);
+  });
+
+  it('Return of the Coder needs a 7+ day break, then 3 days in a row', () => {
+    expect(get(on([20, 10, 9, 8]), 'return-of-the-coder').unlockedAt).toBe(ago(8));
+    expect(get(on([20, 14, 13, 12]), 'return-of-the-coder').unlockedAt).toBeNull();
+  });
+
+  it('No Ice Needed and Days Logged use active days', () => {
+    const fortnight = Array.from({ length: 14 }, (_, i) => 13 - i);
+    expect(get(on(fortnight), 'no-ice-needed').unlockedAt).toBe(ago(0));
+    expect(get(on(fortnight.slice(1)), 'no-ice-needed').progress).toEqual([13, 14]);
+    expect(get(on([30, 25, 20, 15, 12, 10, 8, 6, 4, 2]), 'days-logged-10').unlockedAt).toBe(ago(2));
+  });
+
+  it('Bounce Back, Full Ladder and Hat Trick', () => {
+    const quit = solve(3, { status: 'abandoned', solved: false });
+    expect(get(hist({ attempts: [quit, solve(2)] }), 'bounce-back').unlockedAt).toBe(ago(2));
+    expect(get(hist({ attempts: [solve(3), solve(2, { status: 'abandoned', solved: false })] }), 'bounce-back').unlockedAt).toBeNull();
+
+    const ladder = [solve(5, { difficulty: 'easy' }), solve(4), solve(3, { difficulty: 'hard', topic: 'Trees' }), solve(2, { difficulty: 'hard' })];
+    expect(get(hist({ attempts: ladder }), 'full-ladder').unlockedAt).toBe(ago(2));
+
+    const day = [0, 1, 2].map((h) => ({ ...solve(1), finishedAt: ago(1, h) }));
+    expect(get(hist({ attempts: day }), 'hat-trick').unlockedAt).toBe(ago(1, 2));
+  });
+
+  it('Night Owl, Early Bird and Under Par', () => {
+    const owl = [5, 4, 3, 2, 1].map((d) => ({ ...solve(d), finishedAt: ago(d, 11) })); // 23:00
+    const bird = [5, 4, 3, 2, 1].map((d) => ({ ...solve(d), finishedAt: ago(d, -6) })); // 06:00
+    expect(get(hist({ attempts: owl }), 'night-owl').unlockedAt).toBe(ago(1, 11));
+    expect(get(hist({ attempts: owl }), 'early-bird').unlockedAt).toBeNull();
+    expect(get(hist({ attempts: bird }), 'early-bird').unlockedAt).toBe(ago(1, -6));
+    const slow = on([3, 2, 1], { activeSec: 31 * 60 }); // medium par is 30 min
+    expect(get(slow, 'under-par').progress).toEqual([0, 10]);
+  });
+
+  it('Climber needs +100 overall within a 7-day window', () => {
+    const climb = [
+      { at: ago(20), rating: 1250, attemptId: 1 },
+      { at: ago(6), rating: 1260, attemptId: 2 },
+      { at: ago(1), rating: 1370, attemptId: 3 },
+    ];
+    expect(get(hist({ overall: climb }), 'climber').unlockedAt).toBe(ago(1));
+    expect(get(hist({ overall: [climb[0], { ...climb[2], rating: 1340 }] }), 'climber').unlockedAt).toBeNull();
+  });
+
+  it('milestones fill the gap before Centurion', () => {
+    const ten = on(Array.from({ length: 10 }, (_, i) => 10 - i));
+    expect(get(ten, 'warmed-up').unlockedAt).toBe(ago(1));
+    expect(get(ten, 'quarter-century').progress).toEqual([10, 25]);
+  });
+});
+
 describe('pending rewards', () => {
   let db: DB;
   const t0 = new Date(2026, 10, 20, 9);

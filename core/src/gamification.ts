@@ -117,7 +117,7 @@ export interface StreakState {
 }
 
 /** Per local day: the events that make it an active day. */
-function activityByDay(h: History): Map<string, { solves: number; attempts: number; drills: number; first: string }> {
+export function activityByDay(h: History): Map<string, { solves: number; attempts: number; drills: number; first: string }> {
   const m = new Map<string, { solves: number; attempts: number; drills: number; first: string }>();
   const touch = (iso: string) => {
     const d = day(iso);

@@ -2,6 +2,7 @@
 import type { PrepConfig } from './config';
 import { gamificationConfig } from './config';
 import type { AchievementContext, HistAttempt } from './gamification';
+import { activityByDay, weekStart } from './gamification';
 import { addDays, toDateString } from './spacedRepetition';
 
 export type Rarity = 'common' | 'rare' | 'epic';
@@ -40,6 +41,67 @@ function firstRun(items: HistAttempt[], ok: (a: HistAttempt) => boolean, run: nu
   }
   return { at: null, progress: [best, run] };
 }
+
+const localDay = (iso: string) => toDateString(new Date(iso));
+/** Whole days from date a to date b (YYYY-MM-DD). */
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00`) - Date.parse(`${a}T12:00:00`)) / 86_400_000);
+
+/** Active days (same definition as the streak: a finished attempt or a drill), oldest first. */
+function activeDays(ctx: AchievementContext): { date: string; first: string }[] {
+  return [...activityByDay(ctx.h)].map(([date, e]) => ({ date, first: e.first })).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Finish time of the first solve of each distinct problem. */
+function distinctSolves(ctx: AchievementContext): string[] {
+  const seen = new Set<string>();
+  const firsts: string[] = [];
+  for (const a of solved(ctx)) if (!seen.has(a.slug)) seen.add(a.slug) && firsts.push(a.finishedAt);
+  return firsts;
+}
+
+/** Weeks (Mon-Sun) in a row with at least `perWeek` solves; unlocks on the solve that completes the n-th week. */
+function weeklyRun(ctx: AchievementContext, perWeek: number, weeks: number): Unlock {
+  const byWeek = new Map<string, string[]>();
+  for (const a of solved(ctx)) {
+    const w = weekStart(localDay(a.finishedAt));
+    byWeek.set(w, [...(byWeek.get(w) ?? []), a.finishedAt]);
+  }
+  let run = 0;
+  let best = 0;
+  let prev: string | null = null;
+  for (const [w, times] of [...byWeek].sort(([a], [b]) => a.localeCompare(b))) {
+    if (times.length < perWeek) {
+      run = 0;
+      prev = null;
+      continue;
+    }
+    run = prev && daysBetween(prev, w) === 7 ? run + 1 : 1;
+    prev = w;
+    best = Math.max(best, run);
+    if (run >= weeks) return { at: times[perWeek - 1], progress: [weeks, weeks] };
+  }
+  return { at: null, progress: [best, weeks] };
+}
+
+const milestone = (id: string, name: string, icon: string, rarity: Rarity, n: number): AchievementDef => ({
+  id,
+  name,
+  description: `Solve ${n} different problems`,
+  icon,
+  rarity,
+  unlock: (c) => nth(distinctSolves(c), n),
+});
+
+const daysLogged = (id: string, name: string, icon: string, rarity: Rarity, n: number): AchievementDef => ({
+  id,
+  name,
+  description: `Practise on ${n} different days (gaps allowed)`,
+  icon,
+  rarity,
+  unlock: (c) => nth(activeDays(c).map((d) => d.first), n),
+});
+
+const hourOf = (iso: string) => new Date(iso).getHours();
 
 export function ACHIEVEMENTS(cfg: PrepConfig): AchievementDef[] {
   const g = gamificationConfig(cfg);
@@ -159,17 +221,162 @@ export function ACHIEVEMENTS(cfg: PrepConfig): AchievementDef[] {
         return { at: null, progress: [best, 7] };
       },
     },
+    milestone('centurion', 'Centurion', '💯', 'epic', 100),
+
+    // ---- regular practice
+    { id: 'weekly-rhythm', name: 'Weekly Rhythm', description: 'Solve 3+ problems a week, 4 weeks in a row', icon: '📅', rarity: 'rare', unlock: (c) => weeklyRun(c, 3, 4) },
+    { id: 'iron-weeks', name: 'Iron Weeks', description: 'Solve 3+ problems a week, 12 weeks in a row', icon: '🗓️', rarity: 'epic', unlock: (c) => weeklyRun(c, 3, 12) },
     {
-      id: 'centurion',
-      name: 'Centurion',
-      description: 'Solve 100 different problems',
-      icon: '💯',
-      rarity: 'epic',
+      id: 'never-miss-twice',
+      name: 'Never Miss Twice',
+      description: 'Come straight back after missing a day, 5 times',
+      icon: '🩹',
+      rarity: 'common',
       unlock: (c) => {
-        const seen = new Set<string>();
-        const firsts: string[] = [];
-        for (const a of solved(c)) if (!seen.has(a.slug)) seen.add(a.slug) && firsts.push(a.finishedAt);
-        return nth(firsts, 100);
+        const d = activeDays(c);
+        return nth(d.slice(1).filter((x, i) => daysBetween(d[i].date, x.date) === 2).map((x) => x.first), 5);
+      },
+    },
+    {
+      id: 'return-of-the-coder',
+      name: 'Return of the Coder',
+      description: 'Come back after 7+ days away and practise 3 days in a row',
+      icon: '🌱',
+      rarity: 'common',
+      unlock: (c) => {
+        const d = activeDays(c);
+        for (let i = 1; i + 2 < d.length; i++) {
+          if (daysBetween(d[i - 1].date, d[i].date) > 7 && daysBetween(d[i].date, d[i + 2].date) === 2) return { at: d[i + 2].first };
+        }
+        return { at: null };
+      },
+    },
+    {
+      id: 'no-ice-needed',
+      name: 'No Ice Needed',
+      description: 'Practise 14 days in a row without a streak freeze',
+      icon: '☃️',
+      rarity: 'rare',
+      unlock: (c) => {
+        let run = 0;
+        let best = 0;
+        let prev: string | null = null;
+        for (const x of activeDays(c)) {
+          run = prev && daysBetween(prev, x.date) === 1 ? run + 1 : 1;
+          prev = x.date;
+          best = Math.max(best, run);
+          if (run >= 14) return { at: x.first, progress: [14, 14] };
+        }
+        return { at: null, progress: [best, 14] };
+      },
+    },
+    daysLogged('days-logged-10', 'Ten Days In', '🧮', 'common', 10),
+    daysLogged('days-logged-50', 'Fifty Days In', '📆', 'rare', 50),
+    daysLogged('days-logged-100', 'Hundred Days In', '🏛️', 'epic', 100),
+    {
+      id: 'spaced-out',
+      name: 'Spaced Out',
+      description: 'Complete 10 reviews',
+      icon: '🔄',
+      rarity: 'common',
+      unlock: (c) => nth(c.h.attempts.filter((a) => a.isReview && a.status === 'completed').map((a) => a.finishedAt), 10),
+    },
+
+    // ---- milestones between First Blood and Centurion
+    milestone('warmed-up', 'Warmed Up', '🔟', 'common', 10),
+    milestone('quarter-century', 'Quarter Century', '🎖️', 'rare', 25),
+    milestone('half-century', 'Half Century', '🥈', 'rare', 50),
+
+    // ---- the rest
+    {
+      id: 'bounce-back',
+      name: 'Bounce Back',
+      description: 'Solve the very next problem after an abandon',
+      icon: '🪃',
+      rarity: 'common',
+      unlock: (c) => ({ at: at(c.h.attempts.find((a, i) => i > 0 && a.solved && c.h.attempts[i - 1].status === 'abandoned')) }),
+    },
+    {
+      id: 'full-ladder',
+      name: 'Full Ladder',
+      description: 'Solve an easy, a medium and a hard in the same topic',
+      icon: '🪜',
+      rarity: 'rare',
+      unlock: (c) => {
+        const byTopic = new Map<string, Set<string>>();
+        for (const a of solved(c)) {
+          const s = byTopic.get(a.topic) ?? new Set<string>();
+          byTopic.set(a.topic, s.add(a.difficulty));
+          if (s.size === 3) return { at: a.finishedAt };
+        }
+        return { at: null };
+      },
+    },
+    {
+      id: 'hat-trick',
+      name: 'Hat Trick',
+      description: 'Solve 3 problems in one day',
+      icon: '🎩',
+      rarity: 'common',
+      unlock: (c) => {
+        const perDay = new Map<string, number>();
+        for (const a of solved(c)) {
+          const d = localDay(a.finishedAt);
+          perDay.set(d, (perDay.get(d) ?? 0) + 1);
+          if (perDay.get(d) === 3) return { at: a.finishedAt };
+        }
+        return { at: null };
+      },
+    },
+    { id: 'no-safety-net', name: 'No Safety Net', description: 'Solve a hard with no hints', icon: '🧗', rarity: 'epic', unlock: (c) => ({ at: at(solved(c).find((a) => a.difficulty === 'hard' && a.hints === 0)) }) },
+    {
+      id: 'steady-hand',
+      name: 'Steady Hand',
+      description: 'Solve 10 problems in a row, each scoring 0.7+',
+      icon: '🎚️',
+      rarity: 'rare',
+      unlock: (c) => firstRun(c.h.attempts, (a) => a.solved && (a.outcome ?? 0) >= 0.7, 10),
+    },
+    {
+      id: 'under-par',
+      name: 'Under Par',
+      description: `Solve 10 problems within par time (${g.parMinutes.easy}/${g.parMinutes.medium}/${g.parMinutes.hard} min)`,
+      icon: '⛳',
+      rarity: 'rare',
+      unlock: (c) => nth(solved(c).filter((a) => a.activeSec != null && a.activeSec > 0 && a.activeSec <= g.parMinutes[a.difficulty] * 60).map((a) => a.finishedAt), 10),
+    },
+    {
+      id: 'night-owl',
+      name: 'Night Owl',
+      description: 'Solve 5 problems between 11 pm and 4 am',
+      icon: '🦉',
+      rarity: 'common',
+      unlock: (c) => nth(solved(c).filter((a) => hourOf(a.finishedAt) >= 23 || hourOf(a.finishedAt) < 4).map((a) => a.finishedAt), 5),
+    },
+    {
+      id: 'early-bird',
+      name: 'Early Bird',
+      description: 'Solve 5 problems between 4 am and 8 am',
+      icon: '🐦',
+      rarity: 'common',
+      unlock: (c) => nth(solved(c).filter((a) => hourOf(a.finishedAt) >= 4 && hourOf(a.finishedAt) < 8).map((a) => a.finishedAt), 5),
+    },
+    {
+      id: 'climber',
+      name: 'Climber',
+      description: 'Gain 100 overall rating within 7 days',
+      icon: '📈',
+      rarity: 'rare',
+      unlock: (c) => {
+        const pts = [...(c.h.overall[0] ? [{ at: c.h.overall[0].at, rating: c.h.initialRating }] : []), ...c.h.overall];
+        let best = 0;
+        for (let j = 1; j < pts.length; j++) {
+          const from = Date.parse(pts[j].at) - 7 * 86_400_000;
+          const low = Math.min(...pts.slice(0, j).filter((p) => Date.parse(p.at) >= from).map((p) => p.rating), pts[j].rating);
+          best = Math.max(best, pts[j].rating - low);
+          if (best >= 100) return { at: pts[j].at, progress: [100, 100] };
+        }
+        return { at: null, progress: [Math.round(best), 100] };
       },
     },
     ...levelBadges,
