@@ -2,18 +2,22 @@
   "rating": {
     "initial": 1200,
     "difficultyRatings": { "easy": 1100, "medium": 1400, "hard": 1700 },
-    "kFactor": { "provisional": 48, "provisionalAttempts": 5, "standard": 24 },
+    "priorAttempts": 3,
+    "recencyHalfLife": 10,
     "secondaryTopicWeight": 0.5,
     "reviewWeight": 0.5,
     "rubricWeights": {
       "correctness": 0.35,
-      "optimality": 0.2,
+      "timeOptimality": 0.12,
+      "spaceOptimality": 0.08,
       "approach": 0.15,
       "codeQuality": 0.1,
       "communication": 0.1,
       "independence": 0.1
     },
     "partialCorrectnessFactor": 0.7,
+    "failedTestsCap": 0.5,
+    "nonOptimalCaps": { "time": 0.5, "space": 0.65 },
     "abandonOutcome": 0,
     "hintCaps": [1.0, 0.85, 0.7, 0.5, 0.25],
     "hintNames": ["none", "nudge", "pattern", "approach", "full solution"],
@@ -65,10 +69,8 @@
   },
   "selection": {
     "maxReviewsPerSession": 1,
-    "weakTopicMargin": 50,
-    "hardPromotionThreshold": 1550,
-    "failOutcomeThreshold": 0.5,
-    "consecutiveFailsToDrop": 2
+    "stretch": 100,
+    "interleave": 2
   },
   "weaknesses": {
     "cleanDemonstrationsToResolve": 3
@@ -76,8 +78,7 @@
   "forecast": {
     "windowDays": 28,
     "minSpanDays": 7,
-    "minSolves": 3,
-    "difficultyEffort": { "easy": 0.6, "medium": 1, "hard": 1.8 },
+    "minAttempts": 3,
     "idleGapMin": 20
   },
   "runner": {

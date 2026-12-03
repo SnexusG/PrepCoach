@@ -4,30 +4,34 @@ import { addDays, toDateString } from './spacedRepetition';
 
 const DAY_MS = 864e5;
 
-export interface SolveEvent {
-  /** When the problem was first solved (all tests passing on a recorded attempt). */
+export interface RatingPoint {
+  /** When the attempt finished. */
   at: string;
-  difficulty: Difficulty;
+  /** Overall rating after it. */
+  rating: number;
 }
 
 export interface ForecastInput {
-  solves: SolveEvent[];
+  /** Overall rating after each finished attempt, any order. */
+  history: RatingPoint[];
+  current: number;
+  /** Rating levels, ascending `min`. */
+  levels: { min: number; label: string }[];
   /** Start of the first attempt on the track: pace isn't measured from before you began. */
   historyStart: string | null;
-  remaining: Record<Difficulty, number>;
-  total: number;
   now: Date;
-  /** Goal date, YYYY-MM-DD. */
+  /** Goal date for reaching the next level, YYYY-MM-DD. */
   targetDate: string | null;
 }
 
-export type ForecastStatus = 'complete' | 'insufficient' | 'stalled' | 'ok';
+/** top = already at the top level; insufficient = too few attempts; stalled = no attempts or no rating gain lately. */
+export type ForecastStatus = 'top' | 'insufficient' | 'stalled' | 'ok';
 
 export interface ForecastTarget {
   date: string;
   daysLeft: number;
   passed: boolean;
-  /** Problems per week needed from today to finish on the target date (null once it has passed). */
+  /** Problems per week needed from today to reach the goal level by the target date (null without a projection). */
   requiredPerWeek: number | null;
   /** Whether the projected date is on or before the target (null when there is no projection). */
   onTrack: boolean | null;
@@ -35,26 +39,32 @@ export interface ForecastTarget {
 
 export interface Forecast {
   status: ForecastStatus;
-  solved: number;
-  total: number;
-  remaining: number;
-  remainingByDifficulty: Record<Difficulty, number>;
+  rating: number;
+  /** The next level up (null at the top). */
+  goal: { label: string; rating: number } | null;
+  /** Rating points to the goal. */
+  toGo: number;
   /** Days the pace is measured over (the window, or less when you started more recently). */
   spanDays: number;
-  solvesInWindow: number;
+  /** Finished attempts in the window. */
+  attemptsInWindow: number;
   /** Problems per week over the span. */
   perWeek: number;
-  /** Projected finish (YYYY-MM-DD) and the early–late range; null when there's no projection. */
+  /** Average overall rating gained per problem over the span. */
+  gainPerProblem: number | null;
+  /** Problems still needed at that gain (null without a projection). */
+  problemsNeeded: number | null;
+  /** Projected date (YYYY-MM-DD) and its early–late range; null without a projection. */
   date: string | null;
   early: string | null;
-  /** null when the data can't bound it (a single solve in the window). */
+  /** null when the data can't bound it (a single attempt in the window). */
   late: string | null;
-  daysSinceLastSolve: number | null;
+  daysSinceLastAttempt: number | null;
   /** What-if: one problem a day from today. */
   atOnePerDay: string | null;
   target: ForecastTarget | null;
-  /** Cumulative solved count after each solving day, for the progress chart. */
-  history: { date: string; solved: number }[];
+  /** Overall rating at the end of each practice day, for the chart. */
+  history: { date: string; rating: number }[];
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -62,43 +72,55 @@ const dateAfterDays = (now: Date, days: number) => toDateString(addDays(now, Mat
 const daysBetween = (fromDate: string, toDate: string) =>
   Math.round((Date.parse(`${toDate}T00:00:00Z`) - Date.parse(`${fromDate}T00:00:00Z`)) / DAY_MS);
 
-/** Projects the sheet completion date from the recent solving pace. Pure: everything comes in through `input`. */
+/**
+ * Projects when the overall rating reaches the next level: rating points still needed ÷ points gained per problem
+ * over the recent window = problems needed; ÷ the recent pace (problems a day) = the date. The early–late range
+ * comes from √n uncertainty on the number of attempts in the window. Pure: everything comes in through `input`.
+ */
 export function computeForecast(input: ForecastInput, cfg: PrepConfig): Forecast {
   const f = cfg.forecast;
-  const { now } = input;
+  const { now, current } = input;
   const today = toDateString(now);
-  const remaining = DIFFICULTIES.reduce((n, d) => n + input.remaining[d], 0);
-  const solves = [...input.solves].sort((a, b) => a.at.localeCompare(b.at));
+  const points = [...input.history].sort((a, b) => a.at.localeCompare(b.at)).filter((p) => Date.parse(p.at) <= now.getTime());
 
-  const effort = (d: Difficulty) => f.difficultyEffort[d];
   const windowStart = now.getTime() - f.windowDays * DAY_MS;
-  const inWindow = solves.filter((s) => Date.parse(s.at) >= windowStart && Date.parse(s.at) <= now.getTime());
   const since = Math.max(windowStart, input.historyStart ? Date.parse(input.historyStart) : windowStart);
   const spanDays = Math.max(f.minSpanDays, (now.getTime() - since) / DAY_MS);
-  const n = inWindow.length;
-  const effortPerDay = inWindow.reduce((sum, s) => sum + effort(s.difficulty), 0) / spanDays;
-  const remainingEffort = DIFFICULTIES.reduce((sum, d) => sum + input.remaining[d] * effort(d), 0);
+  const before = points.filter((p) => Date.parse(p.at) < windowStart);
+  const n = points.length - before.length;
+  const startRating = before.length ? before[before.length - 1].rating : cfg.rating.initial;
+  const perDay = n / spanDays;
 
-  const last = solves.length ? solves[solves.length - 1] : null;
-  const daysSinceLastSolve = last ? Math.max(0, Math.floor((now.getTime() - Date.parse(last.at)) / DAY_MS)) : null;
+  const next = input.levels.find((l) => l.min > current) ?? null;
+  const goal = next ? { label: next.label, rating: next.min } : null;
+  const toGo = goal ? round1(goal.rating - current) : 0;
+  const gainPerProblem = n ? (current - startRating) / n : null;
 
-  let cumulative = 0;
+  const last = points.length ? points[points.length - 1] : null;
+  const daysSinceLastAttempt = last ? Math.max(0, Math.floor((now.getTime() - Date.parse(last.at)) / DAY_MS)) : null;
+
   const byDay = new Map<string, number>();
-  for (const s of solves) byDay.set(toDateString(new Date(s.at)), ++cumulative);
-  const history = [...byDay].map(([date, solved]) => ({ date, solved }));
+  for (const p of points) byDay.set(toDateString(new Date(p.at)), round1(p.rating));
+  const history = [...byDay].map(([date, rating]) => ({ date, rating }));
 
-  const status: ForecastStatus =
-    remaining === 0 ? 'complete' : solves.length < f.minSolves ? 'insufficient' : n === 0 ? 'stalled' : 'ok';
+  const status: ForecastStatus = !goal
+    ? 'top'
+    : points.length < f.minAttempts
+      ? 'insufficient'
+      : n === 0 || !gainPerProblem || gainPerProblem <= 0
+        ? 'stalled'
+        : 'ok';
 
+  let problemsNeeded: number | null = null;
   let date: string | null = null;
   let early: string | null = null;
   let late: string | null = null;
   if (status === 'ok') {
-    date = dateAfterDays(now, remainingEffort / effortPerDay);
-    // √n uncertainty on the number of solves in the window scales the pace up and down.
-    early = dateAfterDays(now, remainingEffort / ((effortPerDay * (n + Math.sqrt(n))) / n));
+    problemsNeeded = Math.ceil(toGo / gainPerProblem!);
+    date = dateAfterDays(now, problemsNeeded / perDay);
+    early = dateAfterDays(now, problemsNeeded / ((perDay * (n + Math.sqrt(n))) / n));
     const slow = (n - Math.sqrt(n)) / n;
-    late = slow > 0 ? dateAfterDays(now, remainingEffort / (effortPerDay * slow)) : null;
+    late = slow > 0 ? dateAfterDays(now, problemsNeeded / (perDay * slow)) : null;
   }
 
   let target: ForecastTarget | null = null;
@@ -109,25 +131,26 @@ export function computeForecast(input: ForecastInput, cfg: PrepConfig): Forecast
       date: input.targetDate,
       daysLeft,
       passed,
-      requiredPerWeek: passed || remaining === 0 ? null : round1((remaining / Math.max(1, daysLeft)) * 7),
-      onTrack: remaining === 0 ? true : date ? date <= input.targetDate : null,
+      requiredPerWeek: passed || problemsNeeded == null ? null : round1((problemsNeeded / Math.max(1, daysLeft)) * 7),
+      onTrack: !goal ? true : date ? date <= input.targetDate : null,
     };
   }
 
   return {
     status,
-    solved: input.total - remaining,
-    total: input.total,
-    remaining,
-    remainingByDifficulty: input.remaining,
+    rating: round1(current),
+    goal,
+    toGo,
     spanDays: round1(spanDays),
-    solvesInWindow: n,
-    perWeek: round1((n / spanDays) * 7),
+    attemptsInWindow: n,
+    perWeek: round1(perDay * 7),
+    gainPerProblem: gainPerProblem == null ? null : round1(gainPerProblem),
+    problemsNeeded,
     date,
     early,
     late,
-    daysSinceLastSolve,
-    atOnePerDay: remaining ? dateAfterDays(now, remaining) : null,
+    daysSinceLastAttempt,
+    atOnePerDay: problemsNeeded != null ? dateAfterDays(now, problemsNeeded) : null,
     target,
     history,
   };
@@ -168,33 +191,21 @@ export function parseTargetDate(v: string | null): string | null {
   return v;
 }
 
-/** Loads the forecast inputs for the active sheet from the database. */
-export function getForecast(db: DB, cfg: PrepConfig, opts: { sheet: string; track: Track; now?: Date }): Forecast {
+/** Loads the readiness forecast inputs from the database. */
+export function getForecast(db: DB, cfg: PrepConfig, opts: { track: Track; current: number; now?: Date }): Forecast {
   const now = opts.now ?? new Date();
-  const sheetRows = db
-    .prepare(
-      `SELECT p.slug, p.difficulty,
-         (SELECT MIN(a.finished_at) FROM attempts a
-           WHERE a.problem_slug = p.slug AND a.status = 'completed' AND a.tests_total > 0 AND a.tests_passed = a.tests_total
-         ) AS solvedAt
-       FROM sheet_problems sp JOIN problems p ON p.slug = sp.slug WHERE sp.sheet = ?`,
-    )
-    .all(opts.sheet) as { slug: string; difficulty: Difficulty; solvedAt: string | null }[];
-  const remaining: Record<Difficulty, number> = { easy: 0, medium: 0, hard: 0 };
-  const solves: SolveEvent[] = [];
-  for (const r of sheetRows) {
-    if (r.solvedAt) solves.push({ at: r.solvedAt, difficulty: r.difficulty });
-    else remaining[r.difficulty]++;
-  }
+  const history = db
+    .prepare('SELECT recorded_at AS at, rating FROM rating_history WHERE track = ? AND topic_id IS NULL')
+    .all(opts.track) as RatingPoint[];
   const start = db
     .prepare(`SELECT MIN(a.started_at) AS s FROM attempts a JOIN problems p ON p.slug = a.problem_slug WHERE p.track = ?`)
     .get(opts.track) as { s: string | null };
   return computeForecast(
     {
-      solves,
+      history,
+      current: opts.current,
+      levels: cfg.rating.labels,
       historyStart: start.s,
-      remaining,
-      total: sheetRows.length,
       now,
       targetDate: getPreference(db, 'target_date') || null,
     },

@@ -15,7 +15,7 @@ import { getGame, weeklySolveTarget, type GameContext } from './gamification';
 /** Streaks, quests, badges for the current track; the weekly solve quest is sized from the forecast. */
 export function loadGame(db: DB, cfg: PrepConfig, now = new Date()): GameContext {
   const prefs = getPrefs(db);
-  const f = getForecast(db, cfg, { sheet: prefs.sheet, track: prefs.track, now });
+  const f = getForecast(db, cfg, { track: prefs.track, current: computeOverallRating(db, cfg, prefs.track), now });
   return getGame(db, cfg, prefs.track, weeklySolveTarget(f.perWeek, f.target?.requiredPerWeek ?? null), now);
 }
 
@@ -50,9 +50,9 @@ export function gameSummary(g: GameContext): GameSummary {
 }
 
 export interface Prefs {
+  /** The collection shown for progress; problem choice uses the whole catalog. */
   sheet: string;
   sheetName: string;
-  difficulty: Difficulty;
   track: Track;
 }
 
@@ -61,28 +61,36 @@ export function getPrefs(db: DB): Prefs {
   return {
     sheet,
     sheetName: sheetName(sheet),
-    difficulty: getPreference(db, 'difficulty') as Difficulty,
     track: getPreference(db, 'mode') as Track,
   };
 }
 
-// ---------- problems on the active sheet ----------
+// ---------- problems ----------
 
-export interface SheetProblemStatus extends ProblemInfo {
+export interface ProblemListItem extends ProblemInfo {
   url: string | null;
-  difficultyRating: number;
 }
 
-export function sheetProblems(db: DB, sheet: string): SheetProblemStatus[] {
-  const statuses = new Map(problemStatuses(db, sheet).map((s) => [s.slug, s]));
-  const rows = db
-    .prepare(
-      `SELECT p.slug, p.title, t.name AS topic, p.difficulty, sp.sheet_order AS sheetOrder, p.url,
-              p.difficulty_rating AS difficultyRating
-       FROM sheet_problems sp JOIN problems p ON p.slug = sp.slug JOIN topics t ON t.id = p.topic_id
-       WHERE sp.sheet = ? ORDER BY sp.sheet_order`,
-    )
-    .all(sheet) as Omit<SheetProblemStatus, 'status' | 'lastAbandonedAt'>[];
+/** The problems of one sheet (a collection, in sheet order) or, without a sheet, the whole catalog of a track. */
+export function catalogProblems(db: DB, scope: { sheet: string } | { track: Track }): ProblemListItem[] {
+  const statuses = new Map(problemStatuses(db, scope).map((s) => [s.slug, s]));
+  const rows = (
+    'sheet' in scope
+      ? db
+          .prepare(
+            `SELECT p.slug, p.title, t.name AS topic, p.difficulty, p.difficulty_rating AS rating, sp.sheet_order AS "order", p.url
+             FROM sheet_problems sp JOIN problems p ON p.slug = sp.slug JOIN topics t ON t.id = p.topic_id
+             WHERE sp.sheet = ? ORDER BY sp.sheet_order`,
+          )
+          .all(scope.sheet)
+      : db
+          .prepare(
+            `SELECT p.slug, p.title, t.name AS topic, p.difficulty, p.difficulty_rating AS rating, p.url,
+                    COALESCE((SELECT MIN(sp.sheet_order) FROM sheet_problems sp WHERE sp.slug = p.slug), 1000000) AS "order"
+             FROM problems p JOIN topics t ON t.id = p.topic_id WHERE p.track = ? ORDER BY "order", p.slug`,
+          )
+          .all(scope.track)
+  ) as Omit<ProblemListItem, 'status' | 'lastAbandonedAt'>[];
   return rows.map((r) => {
     const s = statuses.get(r.slug);
     return { ...r, status: s?.status ?? 'unsolved', lastAbandonedAt: s?.lastAbandonedAt ?? null };
@@ -192,6 +200,8 @@ export function isReviewDue(db: DB, slug: string, now = new Date()): boolean {
 export interface NextOptions {
   topic?: string;
   difficulty?: Difficulty;
+  /** Restrict to one sheet's problems (a collection) instead of the whole catalog. */
+  sheet?: string;
   moreReviews?: boolean;
   now?: Date;
 }
@@ -203,38 +213,32 @@ export interface NextResult {
   prefs: Prefs;
 }
 
-function recentOutcomesByTopic(db: DB, track: Track): Map<string, TopicStat['recentOutcomes']> {
-  const rows = db
-    .prepare(
-      `SELECT t.name AS topic, p.difficulty, a.outcome_score AS outcome
-       FROM attempts a JOIN problems p ON p.slug = a.problem_slug JOIN topics t ON t.id = p.topic_id
-       WHERE p.track = ? AND a.status = 'completed' AND a.is_review = 0 ORDER BY a.id DESC`,
-    )
-    .all(track) as { topic: string; difficulty: Difficulty; outcome: number }[];
-  const m = new Map<string, TopicStat['recentOutcomes']>();
-  for (const r of rows) {
-    const list = m.get(r.topic) ?? [];
-    if (list.length < 5) list.push({ difficulty: r.difficulty, outcome: r.outcome });
-    m.set(r.topic, list);
-  }
-  return m;
+/** Topics of the latest finished attempts on the track, newest first. */
+function recentTopics(db: DB, track: Track, limit = 5): string[] {
+  return (
+    db
+      .prepare(
+        `SELECT t.name AS topic FROM attempts a JOIN problems p ON p.slug = a.problem_slug JOIN topics t ON t.id = p.topic_id
+         WHERE p.track = ? AND a.status IN ('completed', 'abandoned') ORDER BY a.finished_at DESC, a.id DESC LIMIT ?`,
+      )
+      .all(track, limit) as { topic: string }[]
+  ).map((r) => r.topic);
 }
 
 export function nextProblem(db: DB, cfg: PrepConfig, opts: NextOptions = {}): NextResult {
   const now = opts.now ?? new Date();
   const prefs = getPrefs(db);
   const session = activeSession(db);
-  const problems = sheetProblems(db, prefs.sheet);
-  const recent = recentOutcomesByTopic(db, prefs.track);
+  const problems = catalogProblems(db, opts.sheet ? { sheet: opts.sheet } : { track: prefs.track });
+  const frequency = new Map(cfg.topics[prefs.track].map((t) => [t.name, t.frequencyWeight]));
   const topicStats: TopicStat[] = topicRatings(db, prefs.track).map((t) => ({
     topic: t.topic,
     rating: t.rating,
     attempts: t.attempts,
-    recentOutcomes: recent.get(t.topic) ?? [],
+    frequency: frequency.get(t.topic) ?? 0.5,
   }));
-  const sheetSlugs = new Set(problems.map((p) => p.slug));
   const dueReviews = listReviews(db, now)
-    .filter((r) => r.due && sheetSlugs.has(r.slug))
+    .filter((r) => r.due)
     .map((r) => ({ slug: r.slug, dueDate: r.dueDate }));
   const excludeSlugs = session
     ? listAttempts(db, { sessionId: session.id, status: 'abandoned' }).map((a) => a.slug)
@@ -252,7 +256,7 @@ export function nextProblem(db: DB, cfg: PrepConfig, opts: NextOptions = {}): Ne
       dueReviews,
       reviewsServedThisSession: session?.reviewsServed ?? 0,
       excludeSlugs,
-      preferredDifficulty: prefs.difficulty,
+      recentTopics: recentTopics(db, prefs.track),
       filter: { topic: opts.topic, difficulty: opts.difficulty },
       extraReviews: opts.moreReviews,
     },
@@ -305,7 +309,7 @@ export function getStats(db: DB, cfg: PrepConfig, now = new Date()): Stats {
   const prefs = getPrefs(db);
   const track = prefs.track;
   const overall = computeOverallRating(db, cfg, track);
-  const problems = sheetProblems(db, prefs.sheet);
+  const problems = catalogProblems(db, { sheet: prefs.sheet });
 
   const topics: TopicStatRow[] = topicRatings(db, track).map((t) => {
     const mine = problems.filter((p) => p.topic === t.topic);
@@ -377,7 +381,7 @@ export function getStats(db: DB, cfg: PrepConfig, now = new Date()): Stats {
     reviews: { due: reviews.filter((r) => r.due).length, upcoming7d: reviews.filter((r) => !r.due).length },
     attempts: { completed: count('completed'), abandoned: count('abandoned'), inProgress: count('in_progress') },
     ratingHistory,
-    forecast: getForecast(db, cfg, { sheet: prefs.sheet, track, now }),
+    forecast: getForecast(db, cfg, { track, current: overall, now }),
     activeTime: activeTimeByDifficulty(db, track),
   };
 }
@@ -416,10 +420,9 @@ export interface ContextData {
   drillFocus: WeaknessFocus | null;
   recent: AttemptSummary[];
   open: AttemptSummary[];
-  abandoned: (SheetProblemStatus & { lastAbandonedAt: string })[];
+  abandoned: (ProblemListItem & { lastAbandonedAt: string })[];
   reviewsDue: ReviewItem[];
   reviewsUpcoming: ReviewItem[];
-  suggestions: string[];
   game: GameSummary;
   quests: string[];
 }
@@ -428,7 +431,6 @@ export function getContext(db: DB, cfg: PrepConfig, now = new Date()): ContextDa
   const prefs = getPrefs(db);
   const stats = getStats(db, cfg, now);
   const reviews = listReviews(db, now, { withinDays: 7 });
-  const next = nextProblem(db, cfg, { now });
   const game = loadGame(db, cfg, now);
   const q = game.state.quests;
   return {
@@ -441,10 +443,9 @@ export function getContext(db: DB, cfg: PrepConfig, now = new Date()): ContextDa
     drillFocus: focusWeakness(db, prefs.track, 'drill'),
     recent: listAttempts(db, { track: prefs.track, limit: 6 }).filter((a) => a.status !== 'in_progress').slice(0, 5),
     open: listAttempts(db, { track: prefs.track, status: 'in_progress', cfg }),
-    abandoned: sheetProblems(db, prefs.sheet).filter((p) => p.status === 'abandoned') as ContextData['abandoned'],
+    abandoned: catalogProblems(db, { track: prefs.track }).filter((p) => p.status === 'abandoned') as ContextData['abandoned'],
     reviewsDue: reviews.filter((r) => r.due),
     reviewsUpcoming: reviews.filter((r) => !r.due),
-    suggestions: next.selection?.suggestions ?? [],
     game: gameSummary(game),
     quests: [...q.daily, ...q.weekly].map((x) => `${x.done ? '✓' : '·'} ${x.title} (${x.progress}/${x.goal})`),
   };
@@ -455,25 +456,31 @@ const pct = (a: number, b: number) => (b ? Math.round((100 * a) / b) : 0);
 const day = (iso: string | null) => (iso ? iso.slice(0, 10) : '?');
 const mins = (sec: number | null) => (sec == null ? 'unknown time' : `${Math.round(sec / 60)} min`);
 
-/** One-line forecast, shared by `prep context` and `prep stats`. */
+/** One-line readiness forecast, shared by `prep context` and `prep stats`. */
 export function forecastLine(f: Forecast): string {
+  const goal = f.goal ? `${f.goal.label} (${f.goal.rating})` : '';
   const target = f.target
     ? f.target.passed
       ? ` · target ${f.target.date} has passed`
-      : ` · target ${f.target.date}: needs ${f.target.requiredPerWeek ?? 0}/week` +
+      : ` · target ${f.target.date}: ` +
+        (f.target.requiredPerWeek != null ? `needs ${f.target.requiredPerWeek} problems/week` : 'no projection yet') +
         (f.target.onTrack == null ? '' : f.target.onTrack ? ' (on track)' : ' (behind)')
     : '';
   switch (f.status) {
-    case 'complete':
-      return `sheet complete (${f.total}/${f.total})${target}`;
+    case 'top':
+      return `at the top level${target}`;
     case 'insufficient':
-      return `not enough data yet (${f.solved} solved; needs a few more for a pace)${target}`;
+      return `not enough data yet for a pace to ${goal}${target}`;
     case 'stalled':
-      return `no new problems solved in ${f.daysSinceLastSolve} days, so no current pace · ${f.remaining} left${target}`;
+      return (
+        (f.attemptsInWindow
+          ? `rating hasn't risen over the last ${Math.round(f.spanDays)} days`
+          : `no problems in ${f.daysSinceLastAttempt} days`) + `, so no projection to ${goal} (${f.toGo} to go)${target}`
+      );
     default:
       return (
-        `finish ${f.remaining} remaining around ${f.date} (range ${f.early} – ${f.late ?? 'open-ended'}) at ` +
-        `${f.perWeek} problems/week over ${Math.round(f.spanDays)} days · at 1/day: ${f.atOnePerDay}${target}`
+        `${goal} around ${f.date} (range ${f.early} – ${f.late ?? 'open-ended'}): ${f.toGo} to go at +${f.gainPerProblem}/problem ` +
+        `≈ ${f.problemsNeeded} problems at ${f.perWeek}/week · at 1/day: ${f.atOnePerDay}${target}`
       );
   }
 }
@@ -483,7 +490,7 @@ export function renderContextMarkdown(c: ContextData): string {
   const L: string[] = [];
   L.push(`# PrepCoach context — ${c.date}`);
   L.push(
-    `Track: DSA · Sheet: ${c.prefs.sheetName} · Preferred difficulty: ${c.prefs.difficulty} · ` +
+    `Track: DSA · Collection: ${c.prefs.sheetName} (progress view; problems are picked from the whole catalog) · ` +
       (c.session ? `Session #${c.session.id} (started ${c.session.startedAt.slice(11, 16)} UTC, reviews served ${c.session.reviewsServed})` : 'No active session'),
   );
   L.push('');
@@ -584,11 +591,6 @@ export function renderContextMarkdown(c: ContextData): string {
   }
   if (c.reviewsUpcoming.length) L.push(`- Upcoming (7d): ${c.reviewsUpcoming.map((r) => `${r.slug} ${r.dueDate}`).join(', ')}`);
 
-  if (c.suggestions.length) {
-    L.push('');
-    L.push('## Progression suggestions');
-    for (const sug of c.suggestions) L.push(`- ${sug}`);
-  }
   return L.join('\n');
 }
 
@@ -601,7 +603,7 @@ export interface AttemptDetail extends AttemptSummary {
     raw?: number;
     cap?: number;
   } | null;
-  ratingChanges: { topic: string; isPrimary: boolean; ratingBefore: number; ratingAfter: number; expected: number; k: number; weight: number }[];
+  ratingChanges: { topic: string; isPrimary: boolean; ratingBefore: number; ratingAfter: number; expected: number; weight: number }[];
   hints: { level: number; givenAt: string }[];
   weaknesses: { id: number; description: string; topic: string | null; area: string | null; status: string; kind: 'observed' | 'handled_well'; note: string | null }[];
 }
@@ -624,7 +626,7 @@ export function attemptDetail(db: DB, id: number, cfg?: PrepConfig): AttemptDeta
     db
       .prepare(
         `SELECT t.name AS topic, c.is_primary AS isPrimary, c.rating_before AS ratingBefore, c.rating_after AS ratingAfter,
-                c.expected, c.k, c.weight
+                c.expected, c.weight
          FROM attempt_rating_changes c JOIN topics t ON t.id = c.topic_id WHERE c.attempt_id = ? ORDER BY c.is_primary DESC`,
       )
       .all(id) as any[]

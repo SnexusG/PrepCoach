@@ -6,10 +6,13 @@ import type { PrepConfig } from './config';
  *   otherwise correctness is derived from tests passed.
  * - independence: optional tutor judgement (e.g. needed heavy steering without formal hints);
  *   it is always further scaled down by hints used. Defaults to 1.
+ * - timeOptimality / spaceOptimality: 1 = the coded solution matches the best known time (space) complexity;
+ *   anything below 1 also caps the outcome (rating.nonOptimalCaps).
  */
 export interface Rubric {
   correctness?: number;
-  optimality: number;
+  timeOptimality: number;
+  spaceOptimality: number;
   approach: number;
   codeQuality: number;
   communication: number;
@@ -67,6 +70,18 @@ export function steeringCap(independence: number | undefined, cfg: PrepConfig): 
   return floor + (1 - floor) * clamp01(independence ?? 1);
 }
 
+/** Max outcome when tests fail: failedTestsCap × pass ratio, so code that doesn't work can't outscore a coin flip. */
+export function failedTestsCap(testsPassed: number, testsTotal: number, cfg: PrepConfig): number {
+  if (testsTotal <= 0 || testsPassed >= testsTotal) return 1;
+  return cfg.rating.failedTestsCap * clamp01(testsPassed / testsTotal);
+}
+
+/** Max outcome for a solution that isn't optimal: in an interview the complexity of the code you wrote is what counts. */
+export function nonOptimalCap(timeOptimality: number, spaceOptimality: number, cfg: PrepConfig): number {
+  const c = cfg.rating.nonOptimalCaps;
+  return Math.min(timeOptimality < 1 ? c.time : 1, spaceOptimality < 1 ? c.space : 1);
+}
+
 export function computeIndependence(hints: number, cfg: PrepConfig, tutorScore = 1): number {
   const h = normalizeHints(hints, cfg);
   return clamp01(tutorScore) * (1 - h / maxHintLevel(cfg));
@@ -76,7 +91,8 @@ export function computeOutcome(input: OutcomeInput, cfg: PrepConfig): OutcomeRes
   const w = cfg.rating.rubricWeights;
   const components: Required<Rubric> = {
     correctness: computeCorrectness(input.testsPassed, input.testsTotal, cfg, input.rubric.correctness),
-    optimality: clamp01(input.rubric.optimality),
+    timeOptimality: clamp01(input.rubric.timeOptimality),
+    spaceOptimality: clamp01(input.rubric.spaceOptimality),
     approach: clamp01(input.rubric.approach),
     codeQuality: clamp01(input.rubric.codeQuality),
     communication: clamp01(input.rubric.communication),
@@ -84,12 +100,18 @@ export function computeOutcome(input: OutcomeInput, cfg: PrepConfig): OutcomeRes
   };
   const raw =
     w.correctness * components.correctness +
-    w.optimality * components.optimality +
+    w.timeOptimality * components.timeOptimality +
+    w.spaceOptimality * components.spaceOptimality +
     w.approach * components.approach +
     w.codeQuality * components.codeQuality +
     w.communication * components.communication +
     w.independence * components.independence;
-  const cap = Math.min(hintCap(input.hintsUsed, cfg), steeringCap(input.rubric.independence, cfg));
+  const cap = Math.min(
+    hintCap(input.hintsUsed, cfg),
+    steeringCap(input.rubric.independence, cfg),
+    failedTestsCap(input.testsPassed, input.testsTotal, cfg),
+    nonOptimalCap(components.timeOptimality, components.spaceOptimality, cfg),
+  );
   return { score: round(Math.min(raw, cap)), raw: round(raw), cap, components };
 }
 
@@ -98,43 +120,45 @@ export function expectedScore(problemRating: number, topicRating: number): numbe
   return 1 / (1 + 10 ** ((problemRating - topicRating) / 400));
 }
 
-export function kFactor(attemptsCount: number, cfg: PrepConfig): number {
-  const k = cfg.rating.kFactor;
-  return attemptsCount < k.provisionalAttempts ? k.provisional : k.standard;
-}
-
-export interface EloInput {
-  topicRating: number;
+export interface Observation {
   problemRating: number;
   outcome: number;
-  /** Prior attempts in this topic (drives provisional K). */
-  attemptsCount: number;
-  /** 1 for primary topic, secondaryTopicWeight for secondary; multiplied by reviewWeight for reviews. */
+  /** 1 for the primary topic, secondaryTopicWeight for a secondary one; × reviewWeight for a review. */
   weight: number;
 }
 
-export interface EloResult {
-  newRating: number;
-  delta: number;
-  expected: number;
-  k: number;
+/**
+ * Topic rating = the rating R whose expected scores against the problems played match the outcomes:
+ * Σ wᵢ·(outcomeᵢ − expected(problemᵢ, R)) = 0, solved by bisection. `priorAttempts` phantom attempts scoring 0.5
+ * against the initial rating stop a few results from swinging it, and older attempts fade with a half-life of
+ * `recencyHalfLife` attempts so improvement shows. `obs` is oldest first.
+ */
+export function performanceRating(obs: Observation[], cfg: PrepConfig): number {
+  const { initial, priorAttempts, recencyHalfLife } = cfg.rating;
+  const n = obs.length;
+  const all = [
+    { problemRating: initial, outcome: 0.5, weight: priorAttempts, age: n },
+    ...obs.map((o, i) => ({ ...o, age: n - 1 - i })),
+  ];
+  let lo = initial - 2000;
+  let hi = initial + 2000;
+  for (let i = 0; i < 50; i++) {
+    const mid = (lo + hi) / 2;
+    let f = 0;
+    for (const o of all) f += o.weight * 0.5 ** (o.age / recencyHalfLife) * (clamp01(o.outcome) - expectedScore(o.problemRating, mid));
+    if (f > 0) lo = mid;
+    else hi = mid;
+  }
+  return round((lo + hi) / 2, 2);
 }
 
-export function eloUpdate(input: EloInput, cfg: PrepConfig): EloResult {
-  const expected = expectedScore(input.problemRating, input.topicRating);
-  const k = kFactor(input.attemptsCount, cfg);
-  const delta = k * input.weight * (clamp01(input.outcome) - expected);
-  const newRating = round(input.topicRating + delta, 2);
-  return { newRating, delta: round(newRating - input.topicRating, 2), expected: round(expected), k };
-}
-
-/** Effective Elo weight for a topic update. */
+/** Weight of an attempt in a topic's rating. */
 export function updateWeight(isPrimary: boolean, isReview: boolean, cfg: PrepConfig): number {
   const base = isPrimary ? 1 : cfg.rating.secondaryTopicWeight;
   return isReview ? base * cfg.rating.reviewWeight : base;
 }
 
-/** Confidence weight in [minWeight, 1] growing linearly with attempts. */
+/** Confidence weight in [minWeight, 1] growing linearly with attempts (shown on the dashboard). */
 export function confidenceWeight(attempts: number, cfg: PrepConfig): number {
   const c = cfg.rating.confidence;
   return Math.max(c.minWeight, Math.min(1, attempts / c.fullAttempts));
@@ -151,15 +175,14 @@ export interface TopicRatingInfo {
 }
 
 /**
- * Overall rating = weighted average of topic ratings, weight = frequencyWeight × confidence.
- * Untouched topics still contribute at minimum confidence, pulling the overall toward the
- * initial rating until there is evidence.
+ * Overall rating = topic ratings averaged by interview frequency. Untouched topics sit at the initial rating and
+ * count fully: readiness needs coverage. Uncertainty is already in each topic rating (priorAttempts).
  */
 export function overallRating(topics: TopicRatingInfo[], frequencyWeights: Record<string, number>, cfg: PrepConfig): number {
   let num = 0;
   let den = 0;
   for (const t of topics) {
-    const w = (frequencyWeights[t.topic] ?? 0.5) * confidenceWeight(t.attempts, cfg);
+    const w = frequencyWeights[t.topic] ?? 0.5;
     num += w * t.rating;
     den += w;
   }

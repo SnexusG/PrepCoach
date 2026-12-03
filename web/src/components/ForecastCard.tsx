@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { dashApi, fmtDay, forecastHeadline, type Dashboard, type Difficulty } from '../api';
+import { dashApi, fmtDay, forecastHeadline, type Dashboard, type Difficulty, type RatingLevel } from '../api';
+import { levelColor, levelIndex } from './LevelScale';
 
 const DIFFS: Difficulty[] = ['easy', 'medium', 'hard'];
 const dayMs = (day: string) => {
@@ -14,25 +15,29 @@ const todayIso = () => {
 
 interface Point {
   t: number;
-  solved?: number;
+  rating?: number;
   projected?: number;
 }
 
-/** Solved so far (solid) and the projection to the forecast date (dashed, same series), with the goal as a rule. */
-function ProgressChart({ f }: { f: Dashboard['stats']['forecast'] }) {
+/** Overall rating so far (solid) and the projection to the goal level (dashed, same series), with the goal level and date as rules. */
+function ProgressChart({ f, levels }: { f: Dashboard['stats']['forecast']; levels: RatingLevel[] }) {
   const points = useMemo<Point[]>(() => {
-    const actual: Point[] = f.history.map((h) => ({ t: dayMs(h.date), solved: h.solved }));
+    const actual: Point[] = f.history.map((h) => ({ t: dayMs(h.date), rating: h.rating }));
     if (!actual.length) return [];
     const now = dayMs(todayIso());
-    if (actual[actual.length - 1].t < now) actual.push({ t: now, solved: f.solved });
-    if (f.status !== 'ok' || !f.date) return actual;
-    actual[actual.length - 1].projected = f.solved;
-    return [...actual, { t: dayMs(f.date), projected: f.total }];
+    if (actual[actual.length - 1].t < now) actual.push({ t: now, rating: f.rating });
+    if (f.status !== 'ok' || !f.date || !f.goal) return actual;
+    actual[actual.length - 1].projected = actual[actual.length - 1].rating;
+    return [...actual, { t: dayMs(f.date), projected: f.goal.rating }];
   }, [f]);
 
-  if (points.length < 2) return <div className="empty">The progress line starts after your first solved problem.</div>;
+  if (points.length < 2) return <div className="empty">The readiness line starts after your first recorded problem.</div>;
   const target = f.target ? dayMs(f.target.date) : null;
   const maxT = Math.max(points[points.length - 1].t, target ?? 0);
+  const values = points.map((p) => p.rating ?? p.projected!);
+  const lo = Math.floor((Math.min(...values) - 30) / 50) * 50;
+  const hi = Math.ceil((Math.max(...values, f.goal?.rating ?? 0) + 30) / 50) * 50;
+  const goalColor = f.goal ? levelColor(levelIndex(f.goal.rating, levels), levels.length) : 'var(--axis)';
 
   return (
     <div className="chart">
@@ -44,26 +49,27 @@ function ProgressChart({ f }: { f: Dashboard['stats']['forecast'] }) {
             type="number"
             scale="time"
             domain={['dataMin', maxT]}
-            tickFormatter={(t) => new Date(t).toLocaleDateString(undefined, { month: 'short', year: '2-digit' })}
+            tickFormatter={(t) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
             stroke="var(--axis)"
             tick={{ fill: 'var(--muted)', fontSize: 12 }}
             tickLine={false}
             minTickGap={48}
           />
-          <YAxis
-            domain={[0, f.total]}
-            stroke="var(--axis)"
-            tick={{ fill: 'var(--muted)', fontSize: 12 }}
-            tickLine={false}
-            axisLine={false}
-            width={36}
-          />
+          <YAxis domain={[lo, hi]} stroke="var(--axis)" tick={{ fill: 'var(--muted)', fontSize: 12 }} tickLine={false} axisLine={false} width={44} />
+          {f.goal && (
+            <ReferenceLine
+              y={f.goal.rating}
+              stroke={goalColor}
+              strokeWidth={2}
+              label={{ value: `${f.goal.label} ${f.goal.rating}`, fill: 'var(--muted)', fontSize: 11, position: 'insideTopLeft' }}
+            />
+          )}
           {target != null && (
             <ReferenceLine
               x={target}
               stroke="var(--axis)"
               strokeDasharray="4 4"
-              label={{ value: 'goal', fill: 'var(--muted)', fontSize: 11, position: 'insideTopRight' }}
+              label={{ value: 'goal date', fill: 'var(--muted)', fontSize: 11, position: 'insideTopRight' }}
             />
           )}
           <Tooltip
@@ -72,29 +78,27 @@ function ProgressChart({ f }: { f: Dashboard['stats']['forecast'] }) {
               if (!active || !payload?.length) return null;
               const p = payload[0].payload as Point;
               const date = new Date(p.t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-              const isEnd = p.solved == null;
+              const isEnd = p.rating == null;
               return (
                 <div className="tip">
-                  <div className="tip-value">
-                    {isEnd ? p.projected : p.solved} / {f.total}
-                  </div>
-                  <div className="muted">{isEnd ? `projected finish · ${date}` : `solved by ${date}`}</div>
+                  <div className="tip-value">{Math.round(isEnd ? p.projected! : p.rating!)}</div>
+                  <div className="muted">{isEnd ? `projected ${f.goal?.label} · ${date}` : date}</div>
                 </div>
               );
             }}
           />
           <Line
-            dataKey="solved"
-            stroke="var(--series-1)"
+            dataKey="rating"
+            stroke="var(--text)"
             strokeWidth={2}
-            dot={{ r: 4, fill: 'var(--series-1)', stroke: 'var(--panel)', strokeWidth: 2 }}
+            dot={{ r: 4, fill: 'var(--text)', stroke: 'var(--panel)', strokeWidth: 2 }}
             activeDot={{ r: 5 }}
             connectNulls={false}
             isAnimationActive={false}
           />
           <Line
             dataKey="projected"
-            stroke="var(--series-1)"
+            stroke="var(--text)"
             strokeWidth={2}
             strokeDasharray="6 5"
             dot={false}
@@ -105,9 +109,9 @@ function ProgressChart({ f }: { f: Dashboard['stats']['forecast'] }) {
         </LineChart>
       </ResponsiveContainer>
       <div className="fc-legend muted small">
-        <span><i className="fc-key solid" /> solved</span>
-        {f.status === 'ok' && <span><i className="fc-key dashed" /> projected at your current pace</span>}
-        {f.target && <span><i className="fc-key rule" /> goal</span>}
+        <span><i className="fc-key solid" /> overall rating</span>
+        {f.status === 'ok' && <span><i className="fc-key dashed" /> projected at your recent pace and gain</span>}
+        {f.target && <span><i className="fc-key rule" /> goal date</span>}
       </div>
     </div>
   );
@@ -143,19 +147,20 @@ function TargetEditor({ f, onSaved }: { f: Dashboard['stats']['forecast']; onSav
         <div className="fc-target-status small">
           {t.passed ? (
             <span className="t-warn">Your goal date ({fmtDay(t.date)}) has passed. Set a new one?</span>
-          ) : f.status === 'complete' ? (
-            <span className="st solved">✓ Finished before your goal</span>
+          ) : f.status === 'top' ? (
+            <span className="st solved">✓ At the top level</span>
           ) : (
             <>
-              To finish by <b>{fmtDay(t.date)}</b> you need <b>{t.requiredPerWeek}</b> problems a week
-              {f.status === 'ok' && (
+              To reach <b>{f.goal?.label}</b> by <b>{fmtDay(t.date)}</b>
+              {t.requiredPerWeek != null ? (
                 <>
                   {' '}
-                  — you're at <b>{f.perWeek}</b>.{' '}
+                  you need about <b>{t.requiredPerWeek}</b> problems a week — you're at <b>{f.perWeek}</b>.{' '}
                   {t.onTrack ? <span className="st solved">✓ on track</span> : <span className="st partial">◑ behind</span>}
                 </>
+              ) : (
+                <>: no projection yet (it needs a recent pace and rating gain).</>
               )}
-              {f.status !== 'ok' && '.'}
             </>
           )}
         </div>
@@ -170,23 +175,32 @@ export default function ForecastCard({ data, onChanged }: { data: Dashboard; onC
   return (
     <section className="card forecast">
       <div className="card-head">
-        <h2>Sheet completion forecast</h2>
-        <span className="muted small">pace over the last {Math.round(f.spanDays)} days · harder problems count as more work</span>
+        <h2>Readiness forecast</h2>
+        <span className="muted small">rating gained per problem and problems a week, over the last {Math.round(f.spanDays)} days</span>
       </div>
       <div className="fc-grid">
         <div className="fc-main">
-          <div className="fc-headline">{forecastHeadline(f, data.stats.prefs.sheetName)}</div>
+          <div className="fc-headline">{forecastHeadline(f)}</div>
           {f.status === 'ok' && (
             <div className="muted small">
-              Likely between {fmtDay(f.early)} and {f.late ? fmtDay(f.late) : 'an open-ended date (only one solve in the window)'} ·{' '}
+              Likely between {fmtDay(f.early)} and {f.late ? fmtDay(f.late) : 'an open-ended date (only one problem in the window)'} ·{' '}
               {f.perWeek} problems a week
             </div>
           )}
           <div className="fc-facts">
             <div>
-              <label>Remaining</label>
-              <b>{f.remaining}</b>
-              <span className="muted small"> {DIFFS.map((d) => `${f.remainingByDifficulty[d]} ${d}`).join(' · ')}</span>
+              <label>To go</label>
+              <b>{f.goal ? Math.ceil(f.toGo) : '—'}</b>
+              <span className="muted small">
+                {' '}
+                {f.goal ? `points to ${f.goal.label}` : ''}
+                {f.problemsNeeded != null ? ` · ~${f.problemsNeeded} problems` : ''}
+              </span>
+            </div>
+            <div>
+              <label>Per problem</label>
+              <b>{f.gainPerProblem != null ? `${f.gainPerProblem >= 0 ? '+' : ''}${f.gainPerProblem}` : '—'}</b>
+              <span className="muted small"> overall rating, lately</span>
             </div>
             <div>
               <label>At 1 a day</label>
@@ -207,7 +221,7 @@ export default function ForecastCard({ data, onChanged }: { data: Dashboard; onC
           </div>
           <TargetEditor f={f} onSaved={onChanged} />
         </div>
-        <ProgressChart f={f} />
+        <ProgressChart f={f} levels={data.labels} />
       </div>
     </section>
   );

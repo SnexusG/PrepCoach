@@ -201,7 +201,7 @@ describe('pending rewards', () => {
   let db: DB;
   const t0 = new Date(2026, 10, 20, 9);
   const at = (m: number) => new Date(t0.getTime() + m * 60_000);
-  const perfect = { optimality: 1, approach: 1, codeQuality: 1, communication: 1 };
+  const perfect = { timeOptimality: 1, spaceOptimality: 1, approach: 1, codeQuality: 1, communication: 1 };
 
   beforeEach(() => {
     db = openDb(':memory:');

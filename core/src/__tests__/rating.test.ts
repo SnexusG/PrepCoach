@@ -5,18 +5,17 @@ import {
   computeIndependence,
   computeOutcome,
   confidenceWeight,
-  eloUpdate,
   expectedScore,
   hintCap,
   isLowConfidence,
-  kFactor,
   overallRating,
+  performanceRating,
   ratingLabel,
   updateWeight,
 } from '../rating';
 
 const cfg = loadConfig();
-const perfect = { optimality: 1, approach: 1, codeQuality: 1, communication: 1 };
+const perfect = { timeOptimality: 1, spaceOptimality: 1, approach: 1, codeQuality: 1, communication: 1 };
 
 describe('config', () => {
   it('ships a valid config', () => expect(() => validateConfig(cfg)).not.toThrow());
@@ -40,9 +39,13 @@ describe('outcome score', () => {
     expect(computeCorrectness(0, 10, cfg)).toBe(0);
   });
 
-  it('weights partial correctness into the outcome', () => {
+  it('weights partial correctness into the outcome, then caps it when tests fail', () => {
     const r = computeOutcome({ rubric: perfect, testsPassed: 8, testsTotal: 10, hintsUsed: 0 }, cfg);
-    expect(r.score).toBeCloseTo(0.35 * 0.56 + 0.65, 4); // 0.846
+    expect(r.raw).toBeCloseTo(0.35 * 0.56 + 0.65, 4); // 0.846
+    expect(r.cap).toBeCloseTo(0.5 * 0.8); // failedTestsCap × pass ratio
+    expect(r.score).toBeCloseTo(0.4);
+    // a mostly failing solution can't score like a solve, however good the rubric
+    expect(computeOutcome({ rubric: perfect, testsPassed: 6, testsTotal: 18, hintsUsed: 0 }, cfg).score).toBeCloseTo(0.5 / 3, 4);
   });
 
   it('uses tutor correctness only when there are no tests', () => {
@@ -74,63 +77,80 @@ describe('outcome score', () => {
     expect(both.cap).toBe(0.5); // the stricter cap wins
   });
 
+  it('caps a correct but non-optimal solution: harder for time than for space', () => {
+    const score = (timeOptimality: number, spaceOptimality: number) =>
+      computeOutcome({ rubric: { ...perfect, timeOptimality, spaceOptimality }, testsPassed: 10, testsTotal: 10, hintsUsed: 0 }, cfg);
+    expect(score(1, 1).score).toBe(1);
+    expect(score(1, 0.5)).toMatchObject({ cap: 0.65, score: 0.65 }); // optimal time, extra space
+    expect(score(0.5, 1)).toMatchObject({ cap: 0.5, score: 0.5 }); // a slower time tier
+    expect(score(0.5, 0.5).cap).toBe(0.5);
+  });
+
   it('cap does not raise a weak raw score', () => {
     const r = computeOutcome(
-      { rubric: { optimality: 0, approach: 0, codeQuality: 0, communication: 0 }, testsPassed: 0, testsTotal: 10, hintsUsed: 1 },
+      { rubric: { timeOptimality: 1, spaceOptimality: 1, approach: 0, codeQuality: 0, communication: 0 }, testsPassed: 10, testsTotal: 10, hintsUsed: 1 },
       cfg,
     );
-    expect(r.score).toBeCloseTo(0.075); // independence only: 0.1 × 0.75
+    expect(r.cap).toBe(0.85);
+    expect(r.score).toBeCloseTo(0.35 + 0.2 + 0.075); // correctness + time/space optimality + independence 0.1 × 0.75
   });
 
   it('clamps out-of-range rubric values', () => {
     const r = computeOutcome(
-      { rubric: { optimality: 5, approach: -1, codeQuality: 1, communication: 1 }, testsPassed: 1, testsTotal: 1, hintsUsed: 0 },
+      { rubric: { timeOptimality: 5, spaceOptimality: 1, approach: -1, codeQuality: 1, communication: 1 }, testsPassed: 1, testsTotal: 1, hintsUsed: 0 },
       cfg,
     );
-    expect(r.components.optimality).toBe(1);
+    expect(r.components.timeOptimality).toBe(1);
     expect(r.components.approach).toBe(0);
   });
 });
 
-describe('Elo', () => {
+describe('topic rating (performance)', () => {
+  const medium = (outcome: number, weight = 1) => ({ problemRating: 1400, outcome, weight });
+
   it('expected score follows the logistic formula', () => {
     expect(expectedScore(1200, 1200)).toBe(0.5);
     expect(expectedScore(1400, 1200)).toBeCloseTo(0.24025, 4);
     expect(expectedScore(1100, 1200)).toBeCloseTo(0.64007, 4);
   });
 
-  it('uses provisional K for the first attempts in a topic', () => {
-    expect(kFactor(0, cfg)).toBe(48);
-    expect(kFactor(4, cfg)).toBe(48);
-    expect(kFactor(5, cfg)).toBe(24);
+  it('starts at the initial rating and ignores a result that matches it', () => {
+    expect(performanceRating([], cfg)).toBe(1200);
+    expect(performanceRating([{ problemRating: 1200, outcome: 0.5, weight: 1 }], cfg)).toBe(1200);
   });
 
-  it('a perfect medium solve at 1200 gains ~36 points (provisional)', () => {
-    const r = eloUpdate({ topicRating: 1200, problemRating: 1400, outcome: 1, attemptsCount: 0, weight: 1 }, cfg);
-    expect(r.k).toBe(48);
-    expect(r.delta).toBeCloseTo(36.47, 1);
-    expect(r.newRating).toBeCloseTo(1236.47, 1);
+  it('one great solve moves it, but the prior keeps it from jumping to the problem rating', () => {
+    const r = performanceRating([medium(0.93)], cfg);
+    expect(r).toBeGreaterThan(1300);
+    expect(r).toBeLessThan(1400);
   });
 
-  it('a failed easy loses points', () => {
-    const r = eloUpdate({ topicRating: 1200, problemRating: 1100, outcome: 0.1, attemptsCount: 10, weight: 1 }, cfg);
-    expect(r.delta).toBeCloseTo(24 * (0.1 - 0.64007), 1);
-    expect(r.newRating).toBeLessThan(1200);
+  it('converges to where expected score = your typical outcome', () => {
+    // 0.85 on mediums ⇒ 1400 + 400·log10(0.85/0.15) ≈ 1701
+    const r = performanceRating(Array.from({ length: 40 }, () => medium(0.85)), cfg);
+    expect(r).toBeGreaterThan(1680);
+    expect(r).toBeLessThan(1705);
   });
 
-  it('matching expectation leaves rating unchanged', () => {
-    const r = eloUpdate({ topicRating: 1400, problemRating: 1400, outcome: 0.5, attemptsCount: 10, weight: 1 }, cfg);
-    expect(r.delta).toBe(0);
+  it('a failed attempt lowers it', () => {
+    expect(performanceRating([medium(0)], cfg)).toBeLessThan(1200);
   });
 
-  it('secondary topics and reviews update at reduced weight', () => {
+  it('secondary topics and reviews count at reduced weight', () => {
     expect(updateWeight(true, false, cfg)).toBe(1);
     expect(updateWeight(false, false, cfg)).toBe(0.5);
     expect(updateWeight(true, true, cfg)).toBe(0.5);
     expect(updateWeight(false, true, cfg)).toBe(0.25);
-    const primary = eloUpdate({ topicRating: 1200, problemRating: 1400, outcome: 1, attemptsCount: 0, weight: 1 }, cfg);
-    const secondary = eloUpdate({ topicRating: 1200, problemRating: 1400, outcome: 1, attemptsCount: 0, weight: 0.5 }, cfg);
-    expect(secondary.delta).toBeCloseTo(primary.delta / 2, 1);
+    const full = performanceRating([medium(1)], cfg) - 1200;
+    const half = performanceRating([medium(1, 0.5)], cfg) - 1200;
+    expect(half).toBeGreaterThan(0);
+    expect(half).toBeLessThan(full);
+  });
+
+  it('recent attempts count more, so improvement shows', () => {
+    const fails = Array.from({ length: 10 }, () => medium(0.2));
+    const solves = Array.from({ length: 10 }, () => medium(0.9));
+    expect(performanceRating([...fails, ...solves], cfg)).toBeGreaterThan(performanceRating([...solves, ...fails], cfg));
   });
 });
 
@@ -142,12 +162,12 @@ describe('overall rating, confidence, labels', () => {
     expect(overallRating(topics, freq, cfg)).toBe(1200);
   });
 
-  it('weights by frequency × confidence', () => {
+  it('weights by interview frequency', () => {
     const topics = [
-      { topic: 'Trees', rating: 1500, attempts: 10 }, // weight 1.0 × 1.0
-      { topic: 'Bit Manipulation', rating: 1000, attempts: 0 }, // weight 0.3 × 0.1
+      { topic: 'Trees', rating: 1500, attempts: 10 }, // weight 1.0
+      { topic: 'Bit Manipulation', rating: 1000, attempts: 0 }, // weight 0.3
     ];
-    const expected = (1500 * 1 + 1000 * 0.03) / 1.03;
+    const expected = (1500 * 1 + 1000 * 0.3) / 1.3;
     expect(overallRating(topics, freq, cfg)).toBeCloseTo(expected, 1);
   });
 

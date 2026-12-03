@@ -61,6 +61,9 @@ describe('spaced repetition', () => {
     expect(struggleReasons({ ...clean, independence: 0.3 }, cfg)).toEqual(['low independence (0.3)']);
     expect(struggleReasons({ ...clean, outcome: 0.6 }, cfg)).toEqual(['outcome 0.60']);
     expect(struggleReasons({ ...clean, independence: undefined, approach: undefined }, cfg)).toEqual([]);
+    // correct but not optimal: reviewed so the optimal version gets coded
+    expect(struggleReasons({ ...clean, timeOptimality: 0.5 }, cfg)).toEqual(['not optimal in time']);
+    expect(struggleReasons({ ...clean, timeOptimality: 1, spaceOptimality: 0.5 }, cfg)).toEqual(['not optimal in space']);
   });
 
   it('handles month/year boundaries', () => {

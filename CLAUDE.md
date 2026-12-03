@@ -37,7 +37,7 @@ speech, never read the statement aloud (it's on screen). Every rule below still 
 ## The session loop (slash commands in `.claude/commands/`)
 | Command | Purpose |
 |---|---|
-| `/prep-start` | start the session, 3–4 line status, confirm sheet + difficulty |
+| `/prep-start` | start the session, 3–4 line status, offer a warm-up |
 | `/next` | pick, generate (if needed), start and present the next problem |
 | `/hint` | tiered hint, cost warned first and logged |
 | `/submit` | interviewer review → follow-ups → `record-attempt` → notes |
@@ -102,7 +102,8 @@ coding counts as at least a nudge.
 Correctness is computed by the CLI from tests; independence is scaled by hints automatically.
 | Component | 1.0 | ~0.5 | 0 |
 |---|---|---|---|
-| `optimality` | matches best known time & space | right time, worse space, or one tier slower | brute force when far better exists |
+| `timeOptimality` | the coded solution matches the best known time complexity | one tier slower (n log n vs n) | brute force when far better exists |
+| `spaceOptimality` | matches the best known extra space | one tier more (O(n)/O(h) when O(1) exists) | far more than needed |
 | `approach` | clear correct plan before coding, pattern identified unprompted | plan needed probing to become correct | no plan / coded blind |
 | `codeQuality` | clean, idiomatic Java, good names, edge cases handled in code | works but messy or misses idioms | hard to follow |
 | `communication` | stated complexity unprompted, walked an example, handled follow-ups well | some of these after prompting | none |
@@ -110,6 +111,9 @@ Correctness is computed by the CLI from tests; independence is scaled by hints a
 Always score `independence`. If the user reached the approach or fix through your leading questions rather than on
 their own, score it honestly below 1 even with no `/hint` logged: the CLI caps the outcome by it (0.5 caps at 0.7,
 like a pattern hint), and below 0.75 (or `approach` below 0.6) the problem is scheduled for review.
+Score the two optimality components on **the code they submitted**, not on an idea they reached in a follow-up
+(mention that in the summary instead). Anything below 1 caps the outcome (time 0.5, space 0.65) and schedules a
+review, so score 1 only when the complexity truly matches the best known one; constant factors don't count.
 Be honest and consistent — the rating is only useful if the rubric is calibrated.
 
 ## Weaknesses
@@ -143,13 +147,13 @@ slip from this attempt as its note. Track the gap, keep the slip as evidence.
 ```
 context                                  status markdown (run first every conversation)
 session start | session end --summary "…"
-next [--topic "Trees"] [--difficulty easy|medium|hard] [--more-reviews]
+next [--topic "Trees"] [--difficulty easy|medium|hard] [--sheet <id>] [--more-reviews]   (default: whole catalog, picked for readiness)
 start <slug> [--review|--no-review]      opens the attempt, starts the timer
 scaffold <slug> [--node graph|random]    creates problems/<slug>/ + notes.md
 tag <slug> --secondary "A,B" [--rating 1450]
 run-tests <slug> [--solution <file>]     --solution = verify tests with a private reference (nothing saved)
 hint <slug> [level]                      without level: show current level + next cost
-record-attempt <slug> --rubric "optimality=1,approach=0.8,codeQuality=0.9,communication=0.6" [--hints N]
+record-attempt <slug> --rubric "timeOptimality=1,spaceOptimality=1,approach=0.8,codeQuality=0.9,communication=0.6,independence=1" [--hints N]
     [--weakness "area[/Topic] :: general gap :: specific slip"]… [--seen "ID: slip"]… [--handled "ID: what went right"]…
     [--probe ID]   (the weakness you tested on purpose; pass its --seen/--handled too)
     --summary "…"
@@ -160,7 +164,7 @@ drill record <weaknessId> --score 4/5 [--note "what they missed"]   (practice; d
 weakness update <id> [--status active|improving|resolved] [--description "…" [--generalize]] [--area <area>] [--topic <t>|none]
 weakness observe --weakness "…" | --seen "ID: slip" | --handled "ID: what went right"
 game                                     streak, quests, badges, personal bests (fun layer; Elo unaffected)
-reviews [--all] · stats · problem <slug> · sheets · set --sheet <id> --difficulty <level> [--target-date YYYY-MM-DD|none] · backup
+reviews [--all] · stats · problem <slug> · sheets · set --sheet <id> [--target-date YYYY-MM-DD|none] · backup
 ```
 Run `npx prep` via the **Bash** tool (the slash commands pre-approve `Bash(npx prep:*)`). Prefer the `k=v`
 rubric and the `--weakness/--seen/--handled` flags over JSON — they survive any shell's quoting.
@@ -213,7 +217,7 @@ npx prep doctor                  # check Node, JDK, claude CLI, DB, voice model
 ```
 
 **Architecture**
-- `core/` holds all logic and the SQLite access: rating (Elo + rubric outcome), selection, spaced repetition, active time (`activity.ts`), the completion forecast (`forecast.ts`),
+- `core/` holds all logic and the SQLite access: rating (rubric outcome → per-topic performance rating, `prep rescore` replays history), selection, spaced repetition, active time (`activity.ts`), the completion forecast (`forecast.ts`),
   weaknesses, sessions, queries, catalog and the Java runner. `cli/` (the `prep` commander CLI, `cli/src/index.ts`)
   and `server/` are thin layers over it. Put new behaviour in `core` and export it from `core/src/index.ts`.
 - State: `data/prep.db` (better-sqlite3, WAL). Schema changes go in a new `core/src/migrations/NNN_*.sql`, applied

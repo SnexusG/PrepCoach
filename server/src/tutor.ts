@@ -57,7 +57,7 @@ and every word of your text reply is read aloud by a speech synthesizer. Everyth
 - No markdown in spoken text: no headings, bullets, tables, bold, links or emoji. Say complexities as people say
   them ("O of n log n").
 - The problem statement, the code editor and test results are on the user's screen. Never read a statement,
-  constraints or examples aloud. When you serve a problem, say its title, topic, difficulty and why it was picked,
+  constraints or examples aloud. When you serve a problem, say its title, difficulty and why it was picked (never its topic, which is revealed at submit),
   give a one-sentence gist, then ask for the approach. The page navigates to it automatically after \`npx prep start\`.
 - The user's code autosaves to problems/<slug>/Solution.java — read it yourself instead of asking them to paste.
 - If something must be shown rather than spoken (code at hint level 4, a status table), put it in a fenced code
@@ -68,6 +68,17 @@ and every word of your text reply is read aloud by a speech synthesizer. Everyth
 
 const MAX_ENTRIES = 400;
 
+/** The slug from the editor link `prep start` prints (…/problem/<slug>), in a tool result's text. */
+export function startedSlug(content: unknown): string | null {
+  const text =
+    typeof content === 'string'
+      ? content
+      : Array.isArray(content)
+        ? content.map((p) => (p && typeof p === 'object' && 'text' in p ? String((p as { text: unknown }).text) : '')).join('\n')
+        : '';
+  return /\/problem\/([a-z0-9-]+)/.exec(text)?.[1] ?? null;
+}
+
 export class TutorBridge extends EventEmitter {
   private proc: ChildProcessWithoutNullStreams | null = null;
   private buf = '';
@@ -75,7 +86,8 @@ export class TutorBridge extends EventEmitter {
   private sessionId: string | null = null;
   private entries: TranscriptEntry[] = [];
   private current: TranscriptEntry | null = null; // tutor message being streamed
-  private pendingStarts = new Map<string, string>(); // tool_use id -> slug for `npx prep start <slug>`
+  /** Bash tool calls that run `prep start`: tool_use id -> the slug if it was written literally ('' otherwise). */
+  private pendingStarts = new Map<string, string>();
   private phase: 'text' | 'tools' | null = null;
   private resumeFailed = false;
   /** Problem the conversation is currently about (set when the tutor runs `npx prep start <slug>`). */
@@ -293,8 +305,8 @@ export class TutorBridge extends EventEmitter {
           if (c.type !== 'tool_use') continue;
           this.addEntry({ id: randomUUID(), role: 'activity', text: describeTool(c.name, c.input), at: new Date().toISOString() });
           const cmd = c.name === 'Bash' ? String(c.input?.command ?? '') : '';
-          const start = /npx prep start ([a-z0-9-]+)/.exec(cmd);
-          if (start) this.pendingStarts.set(c.id, start[1]);
+          // The slug is often in a shell variable (`npx prep start $s`), so the result decides; see below.
+          if (/\bprep start\b/.test(cmd)) this.pendingStarts.set(c.id, /prep start ([a-z0-9-]+)/.exec(cmd)?.[1] ?? '');
         }
         break;
       }
@@ -302,9 +314,12 @@ export class TutorBridge extends EventEmitter {
       case 'user': {
         for (const c of m.message?.content ?? []) {
           if (c.type === 'tool_result' && this.pendingStarts.has(c.tool_use_id)) {
-            const slug = this.pendingStarts.get(c.tool_use_id)!;
+            const literal = this.pendingStarts.get(c.tool_use_id)!;
             this.pendingStarts.delete(c.tool_use_id);
-            if (!c.is_error) {
+            // `prep start` prints the editor link (text and --json): proof it ran, even in a longer script that failed later.
+            const printed = startedSlug(c.content);
+            const slug = printed ?? (!c.is_error && literal ? literal : null);
+            if (slug) {
               this.setScope(slug); // from here on, the chat is about this problem
               this.emitEvent({ type: 'navigate', slug });
             }

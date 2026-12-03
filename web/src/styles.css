@@ -245,6 +245,13 @@ button.mic.on { background: #4a2323; border-color: var(--fail); }
 .t-msg th, .t-msg td { border: 1px solid var(--border); padding: 2px 6px; }
 .t-msg.user { align-self: flex-end; background: var(--accent-soft); }
 .t-msg.user.interim { opacity: 0.6; font-style: italic; }
+.t-msg.user.t-sending { opacity: 0.7; }
+.t-msg.user.t-failed { outline: 1px solid var(--fail); }
+.t-send-status { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.t-failed .t-send-status { color: var(--fail); }
+.t-spinner { width: 10px; height: 10px; border: 2px solid var(--muted); border-top-color: transparent; border-radius: 50%; animation: t-spin 0.8s linear infinite; }
+@keyframes t-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .t-spinner { animation: none; border-top-color: var(--muted); } }
 .t-msg.bot { align-self: flex-start; background: var(--panel-2); }
 .t-msg.bot.streaming { border-left: 2px solid var(--accent); }
 .t-interrupted { font-size: 11px; color: var(--muted); }

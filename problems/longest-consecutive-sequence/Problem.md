@@ -1,5 +1,5 @@
 # Longest Consecutive Sequence
-**Topic:** Arrays & Hashing · **Difficulty:** medium · **Original:** https://leetcode.com/problems/longest-consecutive-sequence/
+**Difficulty:** medium · **Original:** https://leetcode.com/problems/longest-consecutive-sequence/
 
 You are given an **unsorted** integer array `nums`. Return the length of the longest run of consecutive
 integers (`x, x+1, x+2, …`) that can be formed from values present in `nums`. The values don't need to be

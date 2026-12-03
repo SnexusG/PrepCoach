@@ -9,7 +9,7 @@ import { getContext, getStats, nextProblem, renderContextMarkdown } from '../que
 const cfg = loadConfig();
 let db: DB;
 const now = new Date(2026, 10, 8, 10);
-const perfect = { optimality: 1, approach: 1, codeQuality: 1, communication: 1 };
+const perfect = { timeOptimality: 1, spaceOptimality: 1, approach: 1, codeQuality: 1, communication: 1 };
 
 beforeEach(() => {
   db = openDb(':memory:');
@@ -34,7 +34,7 @@ describe('catalog', () => {
 });
 
 describe('next + sessions', () => {
-  it('starts with the first medium, and weaknesses do not steer problem choice', () => {
+  it('starts with the most frequent topic, then interleaves; weaknesses do not steer problem choice', () => {
     startSession(db, 'dsa', now);
     expect(nextProblem(db, cfg, { now }).selection!.slug).toBe('group-anagrams');
     startAttempt(db, 'two-sum', { now });
@@ -46,7 +46,8 @@ describe('next + sessions', () => {
       now,
     });
     const n = nextProblem(db, cfg, { now });
-    expect(n.selection).toMatchObject({ slug: 'group-anagrams', kind: 'sheet' });
+    // just practised Arrays & Hashing, so the next most frequent untested topic (Trees) comes next — not Two Pointers
+    expect(n.selection).toMatchObject({ topic: 'Trees', kind: 'skill' });
   });
 
   it('excludes problems abandoned this session, re-serves them in the next one', () => {
@@ -56,7 +57,7 @@ describe('next + sessions', () => {
     expect(nextProblem(db, cfg, { now }).selection!.slug).not.toBe('group-anagrams');
     endSession(db, { now });
     startSession(db, 'dsa', now);
-    const n = nextProblem(db, cfg, { now }).selection!;
+    const n = nextProblem(db, cfg, { now, topic: 'Arrays & Hashing', difficulty: 'medium' }).selection!;
     expect(n.slug).toBe('group-anagrams');
     expect(n.reason).toMatch(/abandoned/);
   });

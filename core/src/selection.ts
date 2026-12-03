@@ -14,7 +14,10 @@ export interface ProblemInfo {
   title: string;
   topic: string;
   difficulty: Difficulty;
-  sheetOrder: number;
+  /** The problem's rating (its difficulty as an opponent). */
+  rating: number;
+  /** Catalog order (earliest position on any sheet): the tie-break between equally fitting problems. */
+  order: number;
   status: ProblemStatus;
   /** ISO timestamp of the most recent abandonment, if any. */
   lastAbandonedAt?: string | null;
@@ -24,8 +27,8 @@ export interface TopicStat {
   topic: string;
   rating: number;
   attempts: number;
-  /** Most recent first; completed non-review attempts in this topic. */
-  recentOutcomes: { difficulty: Difficulty; outcome: number }[];
+  /** How often the topic shows up in interviews (config frequencyWeight). */
+  frequency: number;
 }
 
 export interface DueReview {
@@ -41,13 +44,15 @@ export interface SelectionInput {
   reviewsServedThisSession: number;
   /** Problems not to serve now (e.g. abandoned earlier this session). */
   excludeSlugs: string[];
-  preferredDifficulty: Difficulty;
+  /** Topics of the latest finished attempts, newest first: the next problem avoids repeating them. */
+  recentTopics: string[];
   filter?: { topic?: string; difficulty?: Difficulty };
   /** Allow reviews beyond the per-session cap ("give me more reviews"). */
   extraReviews?: boolean;
 }
 
-export type SelectionKind = 'review' | 'weak_topic' | 'sheet';
+/** review = spaced repetition; skill = picked for readiness; requested = the user asked for a topic. */
+export type SelectionKind = 'review' | 'skill' | 'requested';
 
 export interface Selection {
   slug: string;
@@ -56,15 +61,11 @@ export interface Selection {
   difficulty: Difficulty;
   kind: SelectionKind;
   isReview: boolean;
+  /** Why it was picked. For `skill` picks it never names the topic: recognising the pattern is part of the test. */
   reason: string;
-  suggestions: string[];
 }
 
 const ELIGIBLE: ProblemStatus[] = ['unsolved', 'abandoned'];
-
-function bySheetOrder(a: ProblemInfo, b: ProblemInfo) {
-  return a.sheetOrder - b.sheetOrder;
-}
 
 function abandonedNote(p: ProblemInfo): string {
   if (p.status !== 'abandoned') return '';
@@ -72,60 +73,40 @@ function abandonedNote(p: ProblemInfo): string {
   return ` You abandoned this one${when}, so it's still unsolved.`;
 }
 
-/** Topic-level progression suggestions (move up to hards / drop to easies). */
-export function progressionSuggestions(
-  stats: TopicStat[],
-  preferred: Difficulty,
-  cfg: PrepConfig,
-): Map<string, string> {
-  const out = new Map<string, string>();
-  const s = cfg.selection;
-  for (const t of stats) {
-    const recentMediums = t.recentOutcomes.filter((o) => o.difficulty === 'medium').slice(0, s.consecutiveFailsToDrop);
-    if (
-      recentMediums.length === s.consecutiveFailsToDrop &&
-      recentMediums.every((o) => o.outcome < s.failOutcomeThreshold)
-    ) {
-      out.set(
-        t.topic,
-        `${t.topic}: ${s.consecutiveFailsToDrop} mediums in a row went badly — consider a few easies (prep next --topic "${t.topic}" --difficulty easy).`,
-      );
-    } else if (t.rating >= s.hardPromotionThreshold && preferred !== 'hard') {
-      out.set(
-        t.topic,
-        `${t.topic}: rating ${Math.round(t.rating)} ≥ ${s.hardPromotionThreshold} — ready to move up to hards (prep next --topic "${t.topic}" --difficulty hard).`,
-      );
-    }
-  }
-  return out;
-}
-
+/**
+ * Picks the next problem for skill, not for a list:
+ * 1. a due spaced-repetition review (capped per session);
+ * 2. otherwise the topic whose improvement would raise overall readiness most — interview frequency × the gap
+ *    between its rating and the top level — skipping the topics of the last `selection.interleave` attempts so
+ *    practice is mixed, as in a real interview;
+ * 3. in that topic, the problem rated closest to the topic rating + `selection.stretch` (a stretch you can
+ *    usually win), which moves you from easies to mediums to hards as the rating grows.
+ */
 export function selectNext(input: SelectionInput, cfg: PrepConfig): Selection | null {
   const exclude = new Set(input.excludeSlugs);
-  const difficulty = input.filter?.difficulty ?? input.preferredDifficulty;
   const bySlug = new Map(input.problems.map((p) => [p.slug, p]));
-  const progression = progressionSuggestions(input.topicStats, input.preferredDifficulty, cfg);
+  const stats = new Map(input.topicStats.map((t) => [t.topic, t]));
+  const ratingOf = (topic: string) => stats.get(topic)?.rating ?? cfg.rating.initial;
 
-  const finish = (p: ProblemInfo, kind: SelectionKind, reason: string): Selection => {
-    const suggestions: string[] = [];
-    const own = progression.get(p.topic);
-    if (own) suggestions.push(own);
-    for (const [topic, s] of progression) if (topic !== p.topic) suggestions.push(s);
-    return {
-      slug: p.slug,
-      title: p.title,
-      topic: p.topic,
-      difficulty: p.difficulty,
-      kind,
-      isReview: kind === 'review',
-      reason,
-      suggestions,
-    };
+  const finish = (p: ProblemInfo, kind: SelectionKind, reason: string): Selection => ({
+    slug: p.slug,
+    title: p.title,
+    topic: p.topic,
+    difficulty: p.difficulty,
+    kind,
+    isReview: kind === 'review',
+    reason,
+  });
+
+  const eligible = (p: ProblemInfo) =>
+    ELIGIBLE.includes(p.status) && !exclude.has(p.slug) && (!input.filter?.difficulty || p.difficulty === input.filter.difficulty);
+  /** The eligible problem in a topic that best fits its rating + stretch. */
+  const bestFit = (topic: string) => {
+    const aim = ratingOf(topic) + cfg.selection.stretch;
+    return input.problems
+      .filter((p) => p.topic === topic && eligible(p))
+      .sort((a, b) => Math.abs(a.rating - aim) - Math.abs(b.rating - aim) || a.order - b.order)[0];
   };
-
-  const eligible = (p: ProblemInfo) => ELIGIBLE.includes(p.status) && !exclude.has(p.slug);
-  const firstInTopic = (topic: string) =>
-    input.problems.filter((p) => p.topic === topic && p.difficulty === difficulty && eligible(p)).sort(bySheetOrder)[0];
 
   // 1. Due spaced-repetition reviews (capped per session, skipped when a topic is requested).
   const reviewCapOk = input.extraReviews || input.reviewsServedThisSession < cfg.selection.maxReviewsPerSession;
@@ -137,32 +118,28 @@ export function selectNext(input: SelectionInput, cfg: PrepConfig): Selection | 
     }
   }
 
-  // Explicit topic request: next eligible problem in that topic.
+  // Explicit topic request.
   if (input.filter?.topic) {
-    const p = firstInTopic(input.filter.topic);
+    const p = bestFit(input.filter.topic);
     if (!p) return null;
-    return finish(p, 'sheet', `Next ${difficulty} in ${p.topic} (requested).${abandonedNote(p)}`);
+    return finish(p, 'requested', `${p.topic} (requested), ${p.difficulty} to match your rating there (${Math.round(ratingOf(p.topic))}).${abandonedNote(p)}`);
   }
 
-  // 2. Lowest-rated attempted topic, if it is clearly weak. (Weaknesses are general skill gaps that don't map to a
-  //    topic; the tutor works on them by probing and drills, not through problem choice.)
-  const attempted = input.topicStats.filter((t) => t.attempts > 0);
-  if (attempted.length) {
-    const avg = attempted.reduce((s, t) => s + t.rating, 0) / attempted.length;
-    const weak = [...attempted]
-      .sort((a, b) => a.rating - b.rating)
-      .filter((t) => t.rating < cfg.rating.initial || t.rating < avg - cfg.selection.weakTopicMargin);
-    for (const t of weak) {
-      const p = firstInTopic(t.topic);
-      if (p) {
-        return finish(p, 'weak_topic', `${t.topic} is your lowest-rated topic (${Math.round(t.rating)}).${abandonedNote(p)}`);
-      }
-    }
-  }
-
-  // 3. Next unsolved in sheet order at the chosen difficulty.
-  const next = input.problems.filter((p) => p.difficulty === difficulty && eligible(p)).sort(bySheetOrder)[0];
-  if (next) return finish(next, 'sheet', `Next unsolved ${difficulty} in sheet order.${abandonedNote(next)}`);
-
-  return null;
+  // 2. The topic with the most readiness to gain, interleaved.
+  const ceiling = cfg.rating.labels.length ? cfg.rating.labels[cfg.rating.labels.length - 1].min : cfg.rating.initial + 600;
+  const topics = input.topicStats
+    .map((t, i) => ({ t, i, priority: t.frequency * (ceiling - t.rating), problem: bestFit(t.topic) }))
+    .filter((x) => x.problem)
+    .sort((a, b) => b.priority - a.priority || a.t.attempts - b.t.attempts || a.i - b.i);
+  const recent = new Set(input.recentTopics.slice(0, cfg.selection.interleave));
+  const pick = topics.find((x) => !recent.has(x.t.topic)) ?? topics[0];
+  if (!pick) return null;
+  const { t, problem } = pick;
+  const where = t.frequency >= 0.8 ? 'a frequent interview area' : t.frequency >= 0.5 ? 'a common interview area' : 'a less frequent area';
+  const evidence = t.attempts ? `you're at ${Math.round(t.rating)}` : "you haven't been tested yet";
+  return finish(
+    problem!,
+    'skill',
+    `Picked for readiness: ${where} where ${evidence}; difficulty matched to your level there.${abandonedNote(problem!)}`,
+  );
 }

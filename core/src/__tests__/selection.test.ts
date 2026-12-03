@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../config';
-import { progressionSuggestions, selectNext, type ProblemInfo, type SelectionInput, type TopicStat } from '../selection';
+import { selectNext, type ProblemInfo, type SelectionInput, type TopicStat } from '../selection';
 
 const cfg = loadConfig();
+const RATING = { easy: 1100, medium: 1400, hard: 1700 } as const;
 
-const P = (slug: string, topic: string, difficulty: ProblemInfo['difficulty'], sheetOrder: number, status: ProblemInfo['status'] = 'unsolved'): ProblemInfo => ({
+const P = (slug: string, topic: string, difficulty: ProblemInfo['difficulty'], order: number, status: ProblemInfo['status'] = 'unsolved'): ProblemInfo => ({
   slug,
   title: slug,
   topic,
   difficulty,
-  sheetOrder,
+  rating: RATING[difficulty],
+  order,
   status,
 });
 
@@ -19,33 +21,31 @@ const problems: ProblemInfo[] = [
   P('top-k-frequent', 'Arrays & Hashing', 'medium', 3),
   P('3sum', 'Two Pointers', 'medium', 4),
   P('container-water', 'Two Pointers', 'medium', 5),
-  P('min-window', 'Sliding Window', 'hard', 6),
-  P('number-of-islands', 'Graphs', 'medium', 7),
-  P('clone-graph', 'Graphs', 'medium', 8),
+  P('trapping-rain', 'Two Pointers', 'hard', 6),
+  P('valid-palindrome', 'Two Pointers', 'easy', 7),
+  P('number-of-islands', 'Graphs', 'medium', 8),
+  P('clone-graph', 'Graphs', 'medium', 9),
+  P('reverse-bits', 'Bit Manipulation', 'easy', 10),
 ];
 
-const stat = (topic: string, rating = 1200, attempts = 0, recentOutcomes: TopicStat['recentOutcomes'] = []): TopicStat => ({
-  topic,
-  rating,
-  attempts,
-  recentOutcomes,
-});
+const FREQ: Record<string, number> = { 'Arrays & Hashing': 1, 'Two Pointers': 0.8, Graphs: 1, 'Bit Manipulation': 0.3 };
+const stat = (topic: string, rating = 1200, attempts = 0): TopicStat => ({ topic, rating, attempts, frequency: FREQ[topic] });
 
 const base = (over: Partial<SelectionInput> = {}): SelectionInput => ({
   problems,
-  topicStats: ['Arrays & Hashing', 'Two Pointers', 'Sliding Window', 'Graphs'].map((t) => stat(t)),
+  topicStats: Object.keys(FREQ).map((t) => stat(t)),
   dueReviews: [],
   reviewsServedThisSession: 0,
   excludeSlugs: [],
-  preferredDifficulty: 'medium',
+  recentTopics: [],
   ...over,
 });
 
 describe('selectNext', () => {
-  it('falls back to the next unsolved problem in sheet order at the chosen difficulty', () => {
+  it('starts with the most frequent untested topic, in catalog order, without naming the topic', () => {
     const s = selectNext(base(), cfg)!;
-    expect(s.slug).toBe('group-anagrams');
-    expect(s.kind).toBe('sheet');
+    expect(s).toMatchObject({ slug: 'group-anagrams', kind: 'skill' });
+    expect(s.reason).not.toContain('Arrays');
   });
 
   it('serves a due review first, at most once per session', () => {
@@ -58,17 +58,29 @@ describe('selectNext', () => {
     expect(more.kind).toBe('review');
   });
 
-  it('targets the lowest-rated attempted topic when it is clearly weak', () => {
+  it('targets the topic with the most readiness to gain: frequency × gap to the top level', () => {
+    // Arrays & Hashing is strong (1.0 × 200); Graphs is untested (1.0 × 600); Two Pointers is weak (0.8 × 800 = 640).
     const s = selectNext(
-      base({ topicStats: [stat('Arrays & Hashing', 1300, 4), stat('Two Pointers', 1150, 2), stat('Graphs', 1200, 0)] }),
+      base({ topicStats: [stat('Arrays & Hashing', 1600, 8), stat('Two Pointers', 1000, 3), stat('Graphs'), stat('Bit Manipulation')] }),
       cfg,
     )!;
-    expect(s).toMatchObject({ slug: '3sum', kind: 'weak_topic' });
+    expect(s.topic).toBe('Two Pointers');
   });
 
-  it('does not treat a topic as weak when ratings are close and above initial', () => {
-    const s = selectNext(base({ topicStats: [stat('Arrays & Hashing', 1320, 4), stat('Two Pointers', 1300, 2)] }), cfg)!;
-    expect(s.kind).toBe('sheet');
+  it('interleaves: skips the topics of the last attempts while others have problems', () => {
+    const s = selectNext(base({ recentTopics: ['Arrays & Hashing', 'Graphs'] }), cfg)!;
+    expect(s.topic).toBe('Two Pointers');
+    // only one topic has problems left: it is served even though it was just practised
+    const only = problems.map((p) => (p.topic === 'Graphs' ? p : { ...p, status: 'solved' as const }));
+    expect(selectNext(base({ problems: only, recentTopics: ['Graphs'] }), cfg)!.topic).toBe('Graphs');
+  });
+
+  it('matches difficulty to the topic rating plus a stretch', () => {
+    const tp = (rating: number) =>
+      selectNext(base({ topicStats: [stat('Two Pointers', rating, 5)], problems: problems.filter((p) => p.topic === 'Two Pointers') }), cfg)!;
+    expect(tp(1000).difficulty).toBe('easy'); // aims at 1100
+    expect(tp(1300).difficulty).toBe('medium'); // aims at 1400
+    expect(tp(1600).difficulty).toBe('hard'); // aims at 1700
   });
 
   it('skips solved, failed and in-progress problems but re-serves abandoned ones', () => {
@@ -76,13 +88,11 @@ describe('selectNext', () => {
       p.slug === 'group-anagrams'
         ? { ...p, status: 'solved' as const }
         : p.slug === 'top-k-frequent'
-          ? { ...p, status: 'failed' as const }
-          : p.slug === '3sum'
-            ? { ...p, status: 'abandoned' as const, lastAbandonedAt: '2026-11-05T10:00:00Z' }
-            : p,
+          ? { ...p, status: 'abandoned' as const, lastAbandonedAt: '2026-11-05T10:00:00Z' }
+          : p,
     );
     const s = selectNext(base({ problems: ps }), cfg)!;
-    expect(s.slug).toBe('3sum');
+    expect(s.slug).toBe('top-k-frequent');
     expect(s.reason).toContain('abandoned');
     expect(s.reason).toContain('2026-11-05');
   });
@@ -93,41 +103,13 @@ describe('selectNext', () => {
   });
 
   it('honours explicit topic and difficulty filters (and skips reviews)', () => {
-    const s = selectNext(
-      base({ dueReviews: [{ slug: '3sum', dueDate: '2026-11-01' }], filter: { topic: 'Graphs' } }),
-      cfg,
-    )!;
-    expect(s.slug).toBe('number-of-islands');
+    const s = selectNext(base({ dueReviews: [{ slug: '3sum', dueDate: '2026-11-01' }], filter: { topic: 'Graphs' } }), cfg)!;
+    expect(s).toMatchObject({ slug: 'number-of-islands', kind: 'requested' });
     const hard = selectNext(base({ filter: { difficulty: 'hard' } }), cfg)!;
-    expect(hard.slug).toBe('min-window');
+    expect(hard.slug).toBe('trapping-rain');
   });
 
   it('returns null when nothing is left', () => {
     expect(selectNext(base({ problems: problems.map((p) => ({ ...p, status: 'solved' as const })) }), cfg)).toBeNull();
-  });
-});
-
-describe('progression suggestions', () => {
-  it('suggests hards above the threshold', () => {
-    const s = progressionSuggestions([stat('Trees', 1560, 8)], 'medium', cfg);
-    expect(s.get('Trees')).toMatch(/move up to hards/);
-  });
-
-  it('suggests easies after two failed mediums in a row', () => {
-    const s = progressionSuggestions(
-      [stat('Graphs', 1150, 3, [{ difficulty: 'medium', outcome: 0.3 }, { difficulty: 'medium', outcome: 0.4 }])],
-      'medium',
-      cfg,
-    );
-    expect(s.get('Graphs')).toMatch(/easies/);
-  });
-
-  it('does not suggest easies if one of the last two mediums went well', () => {
-    const s = progressionSuggestions(
-      [stat('Graphs', 1150, 3, [{ difficulty: 'medium', outcome: 0.3 }, { difficulty: 'medium', outcome: 0.8 }])],
-      'medium',
-      cfg,
-    );
-    expect(s.has('Graphs')).toBe(false);
   });
 });

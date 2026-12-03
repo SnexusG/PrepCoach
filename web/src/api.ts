@@ -184,21 +184,22 @@ export interface ReviewItem {
 }
 
 export interface Forecast {
-  status: 'complete' | 'insufficient' | 'stalled' | 'ok';
-  solved: number;
-  total: number;
-  remaining: number;
-  remainingByDifficulty: Record<Difficulty, number>;
+  status: 'top' | 'insufficient' | 'stalled' | 'ok';
+  rating: number;
+  goal: { label: string; rating: number } | null;
+  toGo: number;
   spanDays: number;
-  solvesInWindow: number;
+  attemptsInWindow: number;
   perWeek: number;
+  gainPerProblem: number | null;
+  problemsNeeded: number | null;
   date: string | null;
   early: string | null;
   late: string | null;
-  daysSinceLastSolve: number | null;
+  daysSinceLastAttempt: number | null;
   atOnePerDay: string | null;
   target: { date: string; daysLeft: number; passed: boolean; requiredPerWeek: number | null; onTrack: boolean | null } | null;
-  history: { date: string; solved: number }[];
+  history: { date: string; rating: number }[];
 }
 
 export interface RatingLevel {
@@ -209,7 +210,7 @@ export interface RatingLevel {
 
 export interface Dashboard {
   stats: {
-    prefs: { sheet: string; sheetName: string; difficulty: Difficulty };
+    prefs: { sheet: string; sheetName: string };
     overall: { rating: number; label: string; trend7d: number; trend30d: number };
     topics: TopicStat[];
     completion: { solved: number; total: number; byDifficulty: Record<Difficulty, { solved: number; total: number }> };
@@ -232,7 +233,7 @@ export interface Dashboard {
 
 export interface AttemptDetail extends AttemptSummary {
   rubric: { input?: Record<string, number>; components?: Record<string, number>; raw?: number; cap?: number } | null;
-  ratingChanges: { topic: string; isPrimary: boolean; ratingBefore: number; ratingAfter: number; expected: number; k: number; weight: number }[];
+  ratingChanges: { topic: string; isPrimary: boolean; ratingBefore: number; ratingAfter: number; expected: number; weight: number }[];
   hints: { level: number; givenAt: string }[];
   weaknesses: { id: number; description: string; topic: string | null; area: string | null; status: string; kind: 'observed' | 'handled_well'; note: string | null }[];
   notes: string | null;
@@ -340,17 +341,20 @@ export const fmtDay = (day: string | null) => {
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 };
 
-/** The headline sentence for the completion forecast (home page and dashboard). */
-export function forecastHeadline(f: Forecast, sheetName: string): string {
+/** The headline sentence for the readiness forecast (home page and dashboard). */
+export function forecastHeadline(f: Forecast): string {
+  const goal = f.goal?.label ?? '';
   switch (f.status) {
-    case 'complete':
-      return `${sheetName} complete — all ${f.total} solved.`;
+    case 'top':
+      return "You're at the top level.";
     case 'insufficient':
-      return `Solve a few more problems to see when you'll finish ${sheetName}.`;
+      return `A few more problems and you'll see when you reach ${goal}.`;
     case 'stalled':
-      return `No new problems solved in ${f.daysSinceLastSolve} days, so there's no current pace for ${sheetName}.`;
+      return f.attemptsInWindow
+        ? `Your rating hasn't risen lately, so there's no date for ${goal} yet (${Math.ceil(f.toGo)} to go).`
+        : `No problems in ${f.daysSinceLastAttempt} days, so there's no current pace to ${goal}.`;
     default:
-      return `On pace to finish ${sheetName} around ${fmtDay(f.date)}.`;
+      return `On pace for ${goal} around ${fmtDay(f.date)}.`;
   }
 }
 export const fmtDelta = (d: number | null) => (d == null ? '—' : `${d >= 0 ? '+' : '−'}${Math.abs(Math.round(d * 10) / 10)}`);

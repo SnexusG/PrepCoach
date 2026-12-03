@@ -32,6 +32,8 @@ export interface StruggleInput {
   /** Tutor rubric scores (0–1); independence defaults to 1 when the tutor didn't score it. */
   approach?: number;
   independence?: number;
+  timeOptimality?: number;
+  spaceOptimality?: number;
 }
 
 /**
@@ -45,6 +47,9 @@ export function struggleReasons(a: StruggleInput, cfg: PrepConfig): string[] {
   if (a.hintsUsed >= s.hintLevelAtLeast) reasons.push(`hint level ${a.hintsUsed} (${cfg.rating.hintNames[a.hintsUsed] ?? ''})`.replace(' ()', ''));
   if (a.approach != null && a.approach < s.approachBelow) reasons.push(`approach needed heavy steering (${a.approach})`);
   if ((a.independence ?? 1) < s.independenceBelow) reasons.push(`low independence (${a.independence})`);
+  // Not optimal: come back and code the optimal version.
+  if ((a.timeOptimality ?? 1) < 1) reasons.push('not optimal in time');
+  else if ((a.spaceOptimality ?? 1) < 1) reasons.push('not optimal in space');
   if (a.outcome < s.outcomeBelow) reasons.push(`outcome ${a.outcome.toFixed(2)}`);
   return reasons;
 }

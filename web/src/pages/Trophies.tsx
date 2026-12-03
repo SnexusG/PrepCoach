@@ -59,7 +59,7 @@ function Heatmap({ days }: { days: GameState['heatmap'] }) {
             width={cell}
             height={cell}
             rx={2}
-            fill={lv < 0 ? 'var(--track)' : `var(--lvl-${lv})`}
+            fill={lv < 0 ? 'var(--track)' : `var(--heat-${lv})`}
           >
             <title>{`${c.date}: ${c.solves} solved${c.attempts > c.solves ? `, ${c.attempts - c.solves} unsolved` : ''}${c.drills ? `, ${c.drills} drill${c.drills > 1 ? 's' : ''}` : ''}`}</title>
           </rect>

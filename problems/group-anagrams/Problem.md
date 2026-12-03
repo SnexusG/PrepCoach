@@ -1,6 +1,6 @@
 # Group Anagrams
 
-**Topic:** Arrays & Hashing · **Difficulty:** Medium · **Original:** https://leetcode.com/problems/group-anagrams/
+**Difficulty:** Medium · **Original:** https://leetcode.com/problems/group-anagrams/
 
 You get a list of lowercase words. Two words are *anagrams* when one can be turned into the other by
 rearranging its letters (same letters, same counts). Partition the list into groups so that every

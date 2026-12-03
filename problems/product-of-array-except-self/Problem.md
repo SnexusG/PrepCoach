@@ -1,5 +1,5 @@
 # Product of Array Except Self
-**Topic:** Arrays & Hashing · **Difficulty:** medium · **Original:** https://leetcode.com/problems/product-of-array-except-self/
+**Difficulty:** medium · **Original:** https://leetcode.com/problems/product-of-array-except-self/
 
 Given an integer array `nums`, build an array `answer` where `answer[i]` is the product of every element of
 `nums` except `nums[i]`.

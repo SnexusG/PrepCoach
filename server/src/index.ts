@@ -280,7 +280,7 @@ app.get('/api/attempts', (_req, res) => {
   res.json(listAttempts(db, { track: 'dsa', cfg }));
 });
 
-/** Goal date for finishing the active sheet: { date: "YYYY-MM-DD" | null }. */
+/** Goal date for reaching the next level: { date: "YYYY-MM-DD" | null }. */
 app.put('/api/preferences/target-date', (req, res) => {
   const raw = req.body?.date ?? null;
   if (raw !== null && typeof raw !== 'string') throw httpError(400, '"date" must be a YYYY-MM-DD string or null');

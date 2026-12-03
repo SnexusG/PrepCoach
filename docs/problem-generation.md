@@ -7,8 +7,9 @@ Generate a problem's files the first time it is served (`prep next` / `prep star
    Graph problems (Clone Graph): add `--node graph`. Random-pointer list: `--node random`.
 2. `npx prep tag <slug> --secondary "Topic A,Topic B"` if the problem genuinely exercises other topics
    (e.g. LRU Cache → Linked List + Arrays & Hashing). Secondary topics get half-weight rating updates.
-3. Write **`Problem.md`** — in your own words (never copy LeetCode text): header line with topic, difficulty and
-   original link; statement; constraints; 2–3 examples; the method/class signature. No hints toward the approach.
+3. Write **`Problem.md`** — in your own words (never copy LeetCode text): header line with difficulty and original
+   link (**never the topic**: spotting the pattern is part of the problem, and the app reveals the topic after the
+   attempt); statement; constraints; 2–3 examples; the method/class signature. No hints toward the approach.
 4. Write **`Solution.java`** — a stub with the exact LeetCode signature, `// TODO` body and a dummy return.
    `ListNode` / `TreeNode` come from the harness (mention them in a comment). Design problems: just the class.
 5. Write **`tests.json`** — 10–20 cases incl. edge cases: empty input, single element, duplicates, negatives,

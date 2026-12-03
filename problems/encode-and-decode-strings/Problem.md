@@ -1,5 +1,5 @@
 # Encode and Decode Strings
-**Topic:** Arrays & Hashing · **Difficulty:** medium · **Original:** https://leetcode.com/problems/encode-and-decode-strings/
+**Difficulty:** medium · **Original:** https://leetcode.com/problems/encode-and-decode-strings/
 
 Design a way to turn a list of strings into a **single string** (`encode`) and turn that single string back into
 the **exact original list** (`decode`). The encoded string may be stored or sent over a network, so `decode`

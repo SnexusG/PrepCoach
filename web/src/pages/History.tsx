@@ -10,9 +10,11 @@ import { StatusText } from './Dashboard';
 
 type Result = 'all' | 'solved' | 'partial' | 'abandoned' | 'in_progress';
 
-const RUBRIC_ORDER = ['correctness', 'optimality', 'approach', 'codeQuality', 'communication', 'independence'];
+const RUBRIC_ORDER = ['correctness', 'timeOptimality', 'spaceOptimality', 'optimality', 'approach', 'codeQuality', 'communication', 'independence'];
 const RUBRIC_LABEL: Record<string, string> = {
   correctness: 'Correctness',
+  timeOptimality: 'Time optimality',
+  spaceOptimality: 'Space optimality',
   optimality: 'Optimality',
   approach: 'Approach',
   codeQuality: 'Code quality',

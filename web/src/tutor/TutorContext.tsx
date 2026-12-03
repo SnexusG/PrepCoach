@@ -19,6 +19,13 @@ export interface TranscriptEntry {
   scope?: string | null;
 }
 
+/** A message this tab sent that the server hasn't echoed back yet (shown as "sending…"), or that failed to send. */
+export interface OutboxItem {
+  id: string;
+  text: string;
+  failed: boolean;
+}
+
 export interface VoiceSettings {
   voiceOut: boolean;
   /** kokoro = natural local neural voice; browser = built-in (robotic) voices. */
@@ -73,7 +80,11 @@ interface TutorApi {
   sttInUse: SttEngine | null;
   recognitionSupported: boolean;
   synthesisSupported: boolean;
+  /** Messages from this tab still on their way (or failed): shown after the transcript. */
+  outbox: OutboxItem[];
   send(text: string): void;
+  /** Send a failed message again. */
+  retry(id: string): void;
   toggleMic(): void;
   startMic(): void;
   stopSpeaking(): void;
@@ -118,6 +129,7 @@ export function TutorProvider({ children }: { children: ReactNode }) {
   const [connected, setConnected] = useState(false);
   const [state, setState] = useState<TutorState>('stopped');
   const [entries, setEntries] = useState<TranscriptEntry[]>([]);
+  const [outbox, setOutbox] = useState<OutboxItem[]>([]);
   const [interim, setInterim] = useState('');
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -150,7 +162,11 @@ export function TutorProvider({ children }: { children: ReactNode }) {
       if (!t) return;
       hush();
       ownsTurn.current = true;
-      void post('/api/tutor/message', { text: t, clientId: myId });
+      const id = crypto.randomUUID();
+      setOutbox((xs) => [...xs, { id, text: t, failed: false }]);
+      const fail = () => setOutbox((xs) => xs.map((x) => (x.id === id ? { ...x, failed: true } : x)));
+      // The server's echo (an `entry` event) takes it out of the outbox; a failed request leaves it marked.
+      post('/api/tutor/message', { text: t, clientId: myId }).then((r) => !r.ok && fail(), fail);
     },
     [myId, hush],
   );
@@ -282,11 +298,15 @@ export function TutorProvider({ children }: { children: ReactNode }) {
     const onMessage = (msg: MessageEvent) => {
       const e = JSON.parse(msg.data);
       switch (e.type) {
-        case 'snapshot':
+        case 'snapshot': {
           setEntries(e.entries);
+          // after a reconnect the echo may only be in the snapshot: drop pending copies already in the transcript
+          const mine = new Set((e.entries as TranscriptEntry[]).filter((x) => x.role === 'user' && x.clientId === myId).map((x) => x.text));
+          setOutbox((xs) => xs.filter((x) => x.failed || !mine.has(x.text)));
           setScope({ scope: e.scope ?? null, title: e.scopeTitle ?? null });
           setState(e.state);
           break;
+        }
         case 'state':
           setState(e.state);
           break;
@@ -297,6 +317,13 @@ export function TutorProvider({ children }: { children: ReactNode }) {
         case 'entry': {
           const entry = e.entry as TranscriptEntry;
           if (entry.role === 'user') ownsTurn.current = entry.clientId === myId;
+          if (entry.role === 'user' && entry.clientId === myId) {
+            // delivered: drop the first pending copy of this text
+            setOutbox((xs) => {
+              const i = xs.findIndex((x) => !x.failed && x.text === entry.text);
+              return i < 0 ? xs : [...xs.slice(0, i), ...xs.slice(i + 1)];
+            });
+          }
           if (entry.role === 'tutor' && ownsTurn.current) {
             streams.current.set(entry.id, new SentenceStream((s) => speaker.speak(s)));
           }
@@ -351,7 +378,14 @@ export function TutorProvider({ children }: { children: ReactNode }) {
     // getUserMedia is all Whisper needs, so the mic works beyond Chrome/Edge when the helper is up.
     recognitionSupported: webSpeechSupported || (sttStatus?.state === 'ready' && !!navigator.mediaDevices?.getUserMedia),
     synthesisSupported,
+    outbox,
     send,
+    retry: (id) => {
+      const item = outbox.find((x) => x.id === id);
+      if (!item) return;
+      setOutbox((xs) => xs.filter((x) => x.id !== id));
+      send(item.text);
+    },
     toggleMic: () => (listener.active || whisper.active ? stopMic() : void startMic()),
     startMic: () => void startMic(),
     stopSpeaking: hush,

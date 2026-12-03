@@ -3,10 +3,12 @@ import { attemptActiveSeconds, logActivity } from './activity';
 import { getPreference, type DB } from './db';
 import {
   computeOutcome,
-  eloUpdate,
+  expectedScore,
   normalizeHints,
   overallRating,
+  performanceRating,
   updateWeight,
+  type Observation,
   type OutcomeResult,
   type Rubric,
 } from './rating';
@@ -152,7 +154,7 @@ function finishActiveTime(db: DB, cfg: PrepConfig, a: AttemptRow, now: Date): nu
 }
 
 export interface AbandonResult extends AttemptRow {
-  /** Elo changes from scoring the give-up as rating.abandonOutcome (a loss against the problem by default). */
+  /** Rating changes from scoring the give-up as rating.abandonOutcome (a loss against the problem by default). */
   changes: RatingChange[];
   overallBefore: number;
   overallAfter: number;
@@ -219,7 +221,6 @@ export interface RatingChange {
   after: number;
   delta: number;
   expected: number;
-  k: number;
   weight: number;
 }
 
@@ -301,6 +302,8 @@ export function recordAttempt(db: DB, cfg: PrepConfig, params: RecordAttemptPara
         testsTotal,
         approach: params.rubric.approach,
         independence: params.rubric.independence,
+        timeOptimality: params.rubric.timeOptimality,
+        spaceOptimality: params.rubric.spaceOptimality,
       },
       cfg,
     );
@@ -352,7 +355,46 @@ export function recordAttempt(db: DB, cfg: PrepConfig, params: RecordAttemptPara
 }
 
 /**
- * Elo write shared by recordAttempt and abandonAttempt: primary topic at full weight, secondary topics at
+ * Rescoring: replays every finished attempt of the track, oldest first, with the current config — outcomes from the
+ * stored rubric, then topic ratings, change rows and rating history. Run after changing the rating model or its
+ * constants. Review schedules are left as they are.
+ */
+export function rescoreRatings(db: DB, cfg: PrepConfig, track: Track): { attempts: number; overall: number } {
+  return db.transaction(() => {
+    db.prepare('DELETE FROM attempt_rating_changes WHERE topic_id IN (SELECT id FROM topics WHERE track = ?)').run(track);
+    db.prepare('DELETE FROM rating_history WHERE track = ?').run(track);
+    db.prepare('UPDATE ratings SET rating = ?, attempts_count = 0, last_updated = NULL WHERE track = ?').run(cfg.rating.initial, track);
+    const rows = db
+      .prepare(
+        `SELECT a.id, a.rubric FROM attempts a JOIN problems p ON p.slug = a.problem_slug
+         WHERE p.track = ? AND a.status IN ('completed', 'abandoned') ORDER BY a.finished_at, a.id`,
+      )
+      .all(track) as { id: number; rubric: string | null }[];
+    const saveOutcome = db.prepare('UPDATE attempts SET rubric = ?, outcome_score = ? WHERE id = ?');
+    for (const row of rows) {
+      const attempt = getAttempt(db, row.id);
+      let score = cfg.rating.abandonOutcome;
+      if (attempt.status === 'completed') {
+        score = attempt.outcomeScore ?? 0;
+        const stored = row.rubric ? (JSON.parse(row.rubric) as { input?: Rubric }) : null;
+        if (stored?.input) {
+          const outcome = computeOutcome(
+            { rubric: stored.input, testsPassed: attempt.testsPassed ?? 0, testsTotal: attempt.testsTotal ?? 0, hintsUsed: attempt.hintsUsed },
+            cfg,
+          );
+          score = outcome.score;
+          const json = { ...stored, components: outcome.components, raw: outcome.raw, cap: outcome.cap };
+          saveOutcome.run(JSON.stringify(json), score, attempt.id);
+        }
+      }
+      applyRatingUpdate(db, cfg, getProblem(db, attempt.problemSlug), attempt, score, attempt.finishedAt!);
+    }
+    return { attempts: rows.length, overall: computeOverallRating(db, cfg, track) };
+  })();
+}
+
+/**
+ * Rating write shared by recordAttempt and abandonAttempt: primary topic at full weight, secondary topics at
  * secondaryTopicWeight (both scaled by reviewWeight for a review), plus rating history rows. Call inside a transaction.
  */
 function applyRatingUpdate(
@@ -381,8 +423,15 @@ function applyRatingUpdate(
     'UPDATE ratings SET rating = ?, attempts_count = attempts_count + ?, last_updated = ? WHERE topic_id = ?',
   );
   const insChange = db.prepare(
-    `INSERT INTO attempt_rating_changes (attempt_id, topic_id, is_primary, weight, expected, k, rating_before, rating_after)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO attempt_rating_changes (attempt_id, topic_id, is_primary, weight, expected, rating_before, rating_after)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  );
+  // Earlier attempts in the topic, oldest first (this attempt has no change row yet).
+  const pastObservations = db.prepare(
+    `SELECT c.weight, p.difficulty_rating AS problemRating,
+            CASE WHEN a.status = 'abandoned' THEN ? ELSE a.outcome_score END AS outcome
+     FROM attempt_rating_changes c JOIN attempts a ON a.id = c.attempt_id JOIN problems p ON p.slug = a.problem_slug
+     WHERE c.topic_id = ? ORDER BY a.finished_at, a.id`,
   );
   const insHistory = db.prepare(
     'INSERT INTO rating_history (track, topic_id, rating, recorded_at, attempt_id) VALUES (?, ?, ?, ?, ?)',
@@ -395,21 +444,22 @@ function applyRatingUpdate(
       | undefined;
     if (!r) continue; // unknown secondary tag: ignore rather than fail the whole record
     const weight = updateWeight(target.isPrimary, attempt.isReview, cfg);
-    const elo = eloUpdate(
-      { topicRating: r.rating, problemRating: problem.difficultyRating, outcome: score, attemptsCount: r.attempts, weight },
-      cfg,
-    );
-    setRating.run(elo.newRating, target.isPrimary ? 1 : 0, ts, r.topicId);
-    insChange.run(attempt.id, r.topicId, target.isPrimary ? 1 : 0, weight, elo.expected, elo.k, r.rating, elo.newRating);
-    insHistory.run(track, r.topicId, elo.newRating, ts, attempt.id);
+    const observations = [
+      ...(pastObservations.all(cfg.rating.abandonOutcome, r.topicId) as Observation[]),
+      { problemRating: problem.difficultyRating, outcome: score, weight },
+    ];
+    const after = performanceRating(observations, cfg);
+    const expected = Math.round(expectedScore(problem.difficultyRating, r.rating) * 1e4) / 1e4;
+    setRating.run(after, target.isPrimary ? 1 : 0, ts, r.topicId);
+    insChange.run(attempt.id, r.topicId, target.isPrimary ? 1 : 0, weight, expected, r.rating, after);
+    insHistory.run(track, r.topicId, after, ts, attempt.id);
     changes.push({
       topic: r.name,
       isPrimary: target.isPrimary,
       before: r.rating,
-      after: elo.newRating,
-      delta: elo.delta,
-      expected: elo.expected,
-      k: elo.k,
+      after,
+      delta: Math.round((after - r.rating) * 100) / 100,
+      expected,
       weight,
     });
   }
@@ -419,22 +469,25 @@ function applyRatingUpdate(
   return { changes, overallBefore, overallAfter };
 }
 
-/** Per-problem status for selection and dashboards. */
+/** Per-problem status for selection and dashboards: the problems of one sheet, or every problem of a track. */
 export function problemStatuses(
   db: DB,
-  sheet: string,
+  scope: { sheet: string } | { track: Track },
 ): { slug: string; status: 'unsolved' | 'in_progress' | 'abandoned' | 'failed' | 'solved'; lastAbandonedAt: string | null }[] {
+  const [from, arg] =
+    'sheet' in scope
+      ? ['sheet_problems x LEFT JOIN attempts a ON a.problem_slug = x.slug WHERE x.sheet = ?', scope.sheet]
+      : ['problems x LEFT JOIN attempts a ON a.problem_slug = x.slug WHERE x.track = ?', scope.track];
   const rows = db
     .prepare(
-      `SELECT sp.slug,
+      `SELECT x.slug,
          MAX(CASE WHEN a.status = 'completed' AND a.tests_total > 0 AND a.tests_passed = a.tests_total THEN 1 ELSE 0 END) AS solved,
          MAX(CASE WHEN a.status = 'in_progress' THEN 1 ELSE 0 END) AS inProgress,
          MAX(CASE WHEN a.status = 'completed' THEN 1 ELSE 0 END) AS completed,
          MAX(CASE WHEN a.status = 'abandoned' THEN a.finished_at END) AS lastAbandonedAt
-       FROM sheet_problems sp LEFT JOIN attempts a ON a.problem_slug = sp.slug
-       WHERE sp.sheet = ? GROUP BY sp.slug`,
+       FROM ${from} GROUP BY x.slug`,
     )
-    .all(sheet) as { slug: string; solved: number; inProgress: number; completed: number; lastAbandonedAt: string | null }[];
+    .all(arg) as { slug: string; solved: number; inProgress: number; completed: number; lastAbandonedAt: string | null }[];
   return rows.map((r) => ({
     slug: r.slug,
     status: r.solved
@@ -471,7 +524,7 @@ export function pruneReviewQueue(db: DB, cfg: PrepConfig, opts: { dryRun?: boole
     .all() as { slug: string; outcome: number; hintsUsed: number; testsPassed: number | null; testsTotal: number | null; rubric: string | null }[];
   const result: PruneResult = { removed: [], kept: [] };
   for (const r of rows) {
-    let input: { approach?: number; independence?: number } = {};
+    let input: { approach?: number; independence?: number; timeOptimality?: number; spaceOptimality?: number } = {};
     try {
       input = r.rubric ? (JSON.parse(r.rubric).input ?? {}) : {};
     } catch {
@@ -485,6 +538,8 @@ export function pruneReviewQueue(db: DB, cfg: PrepConfig, opts: { dryRun?: boole
         testsTotal: r.testsTotal ?? 0,
         approach: input.approach,
         independence: input.independence,
+        timeOptimality: input.timeOptimality,
+        spaceOptimality: input.spaceOptimality,
       },
       cfg,
     );

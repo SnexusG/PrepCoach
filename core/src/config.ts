@@ -15,19 +15,27 @@ export interface PrepConfig {
   rating: {
     initial: number;
     difficultyRatings: Record<Difficulty, number>;
-    kFactor: { provisional: number; provisionalAttempts: number; standard: number };
+    /** Phantom attempts scoring 0.5 against `initial` that every topic rating starts from. */
+    priorAttempts: number;
+    /** An attempt's weight in its topic rating halves every this many newer attempts in that topic. */
+    recencyHalfLife: number;
     secondaryTopicWeight: number;
     reviewWeight: number;
     rubricWeights: {
       correctness: number;
-      optimality: number;
+      timeOptimality: number;
+      spaceOptimality: number;
       approach: number;
       codeQuality: number;
       communication: number;
       independence: number;
     };
     partialCorrectnessFactor: number;
-    /** Outcome an abandoned attempt scores in the Elo update (0 = a full loss against the problem). */
+    /** Max outcome when tests fail is failedTestsCap × passed/total. */
+    failedTestsCap: number;
+    /** Max outcome when the coded solution isn't optimal in time / in space (rubric score below 1). */
+    nonOptimalCaps: { time: number; space: number };
+    /** Outcome an abandoned attempt scores in the topic rating (0 = a full loss against the problem). */
     abandonOutcome: number;
     hintCaps: number[];
     hintNames: string[];
@@ -54,10 +62,10 @@ export interface PrepConfig {
   };
   selection: {
     maxReviewsPerSession: number;
-    weakTopicMargin: number;
-    hardPromotionThreshold: number;
-    failOutcomeThreshold: number;
-    consecutiveFailsToDrop: number;
+    /** Serve the problem rated closest to the topic rating + this (a stretch you can usually win). */
+    stretch: number;
+    /** Don't serve the topic of any of the last this-many attempts while another topic has problems left. */
+    interleave: number;
   };
   weaknesses: { cleanDemonstrationsToResolve: number };
   forecast: ForecastConfig;
@@ -162,14 +170,12 @@ export function sttConfig(cfg: PrepConfig): SttConfig {
 }
 
 export interface ForecastConfig {
-  /** Pace is measured over the last N days of solving. */
+  /** Pace and rating gain are measured over the last N days. */
   windowDays: number;
   /** A short history is still treated as at least this many days, so one good day doesn't predict a sprint. */
   minSpanDays: number;
-  /** Fewer solves than this in the window → no forecast yet. */
-  minSolves: number;
-  /** Relative effort per difficulty (medium = 1): pace and remaining work are measured in these units. */
-  difficultyEffort: Record<Difficulty, number>;
+  /** Fewer finished attempts than this in total → no forecast yet. */
+  minAttempts: number;
   /** Gaps between activity events longer than this count as a break, not as solving time. */
   idleGapMin: number;
 }
@@ -223,10 +229,19 @@ export const paths = {
 export function validateConfig(cfg: PrepConfig): void {
   const errors: string[] = [];
   const w = cfg.rating.rubricWeights;
-  const sum = w.correctness + w.optimality + w.approach + w.codeQuality + w.communication + w.independence;
+  const sum = w.correctness + w.timeOptimality + w.spaceOptimality + w.approach + w.codeQuality + w.communication + w.independence;
   if (Math.abs(sum - 1) > 1e-6) errors.push(`rating.rubricWeights must sum to 1 (got ${sum})`);
   if (!(cfg.rating.abandonOutcome >= 0 && cfg.rating.abandonOutcome <= 1)) errors.push('rating.abandonOutcome must be between 0 and 1');
   if (!(cfg.rating.steeringCapFloor >= 0 && cfg.rating.steeringCapFloor <= 1)) errors.push('rating.steeringCapFloor must be between 0 and 1');
+  if (!Number.isFinite(cfg.selection.stretch)) errors.push('selection.stretch must be a number');
+  if (!(Number.isInteger(cfg.selection.interleave) && cfg.selection.interleave >= 0)) errors.push('selection.interleave must be a whole number >= 0');
+  if (!(cfg.rating.priorAttempts > 0)) errors.push('rating.priorAttempts must be > 0');
+  if (!(cfg.rating.recencyHalfLife > 0)) errors.push('rating.recencyHalfLife must be > 0');
+  for (const k of ['time', 'space'] as const) {
+    const v = cfg.rating.nonOptimalCaps?.[k];
+    if (!(v >= 0 && v <= 1)) errors.push(`rating.nonOptimalCaps.${k} must be between 0 and 1`);
+  }
+  if (!(cfg.rating.failedTestsCap >= 0 && cfg.rating.failedTestsCap <= 1)) errors.push('rating.failedTestsCap must be between 0 and 1');
   if (cfg.rating.hintCaps.length !== 5) errors.push('rating.hintCaps must have 5 entries (hint levels 0-4)');
   if (cfg.rating.hintNames.length !== cfg.rating.hintCaps.length) errors.push('rating.hintNames must match hintCaps length');
   for (let i = 1; i < cfg.rating.hintCaps.length; i++) {
@@ -256,10 +271,7 @@ export function validateConfig(cfg: PrepConfig): void {
   else {
     if (!(f.windowDays >= 7)) errors.push('forecast.windowDays must be >= 7');
     if (!(f.minSpanDays >= 1 && f.minSpanDays <= f.windowDays)) errors.push('forecast.minSpanDays must be between 1 and windowDays');
-    if (!(Number.isInteger(f.minSolves) && f.minSolves >= 1)) errors.push('forecast.minSolves must be an integer >= 1');
-    for (const d of DIFFICULTIES) {
-      if (!(f.difficultyEffort?.[d] > 0)) errors.push(`forecast.difficultyEffort.${d} must be > 0`);
-    }
+    if (!(Number.isInteger(f.minAttempts) && f.minAttempts >= 1)) errors.push('forecast.minAttempts must be an integer >= 1');
     if (!(f.idleGapMin > 0)) errors.push('forecast.idleGapMin must be > 0');
   }
   const t = cfg.tutor ?? {};

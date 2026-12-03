@@ -1,6 +1,6 @@
 # Reverse Linked List
 
-**Topic:** Linked List · **Difficulty:** Easy · **Original:** https://leetcode.com/problems/reverse-linked-list/
+**Difficulty:** Easy · **Original:** https://leetcode.com/problems/reverse-linked-list/
 
 Given the first node of a singly linked list, reverse the direction of every link and return the node
 that is now first (the old tail). An empty list stays empty.

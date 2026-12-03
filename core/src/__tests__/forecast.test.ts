@@ -11,18 +11,22 @@ const cfg = loadConfig();
 const now = new Date(2026, 10, 27, 12); // Nov 27 2026, local noon
 const daysAgo = (d: number, h = 0) => new Date(now.getTime() - d * 864e5 + h * 36e5).toISOString();
 const min = (m: number) => m * 60_000;
-const perfect = { optimality: 1, approach: 1, codeQuality: 1, communication: 1 };
+const perfect = { timeOptimality: 1, spaceOptimality: 1, approach: 1, codeQuality: 1, communication: 1 };
 
+const levels = cfg.rating.labels;
 const input = (o: Partial<ForecastInput>): ForecastInput => ({
-  solves: [],
+  history: [],
+  current: 1200,
+  levels,
   historyStart: daysAgo(60),
-  remaining: { easy: 0, medium: 20, hard: 0 },
-  total: 30,
   now,
   targetDate: null,
   ...o,
 });
-const mediums = (...ago: number[]) => ago.map((d) => ({ at: daysAgo(d), difficulty: 'medium' as const }));
+/** One attempt per entry: [days ago, overall rating after it]. */
+const hist = (...pts: [number, number][]) => pts.map(([d, rating]) => ({ at: daysAgo(d), rating }));
+/** 8 attempts over the last 28 days climbing 1200 → 1280 (+10 per problem, 2 a week). */
+const steady = hist([27, 1210], [24, 1220], [20, 1230], [17, 1240], [13, 1250], [10, 1260], [6, 1270], [3, 1280]);
 
 describe('activeSeconds', () => {
   const t0 = '2026-11-01T10:00:00.000Z';
@@ -43,70 +47,60 @@ describe('activeSeconds', () => {
   });
 });
 
-describe('computeForecast', () => {
-  it('needs a few solves before projecting', () => {
-    const f = computeForecast(input({ solves: mediums(3, 1) }), cfg);
+describe('computeForecast (readiness)', () => {
+  it('needs a few attempts before projecting', () => {
+    const f = computeForecast(input({ history: hist([3, 1220], [1, 1240]), current: 1240 }), cfg);
     expect(f.status).toBe('insufficient');
     expect(f.date).toBeNull();
-    expect(f.solved).toBe(10);
+    expect(f.goal).toEqual({ label: 'Interview-ready', rating: 1400 });
   });
 
-  it('projects from the pace in the window, with a range that brackets the date', () => {
-    // 8 mediums in the last 28 days → 2/week; 20 mediums left → 70 days.
-    const f = computeForecast(input({ solves: mediums(27, 24, 20, 17, 13, 10, 6, 3) }), cfg);
-    expect(f.status).toBe('ok');
-    expect(f.perWeek).toBe(2);
-    expect(f.date).toBe('2027-02-05');
+  it('projects problems needed from the rating gain per problem, and the date from the pace', () => {
+    // 120 to go at +10/problem = 12 problems; 2/week → 42 days.
+    const f = computeForecast(input({ history: steady, current: 1280 }), cfg);
+    expect(f).toMatchObject({ status: 'ok', toGo: 120, gainPerProblem: 10, problemsNeeded: 12, perWeek: 2 });
+    expect(f.date).toBe('2027-01-08');
     expect(f.early! < f.date!).toBe(true);
     expect(f.late! > f.date!).toBe(true);
-    expect(f.atOnePerDay).toBe('2026-12-17');
+    expect(f.atOnePerDay).toBe('2026-12-09');
   });
 
-  it('weights hard problems as more work than easy ones', () => {
-    const solves = mediums(20, 15, 10, 5);
-    const easy = computeForecast(input({ solves, remaining: { easy: 10, medium: 0, hard: 0 } }), cfg);
-    const hard = computeForecast(input({ solves, remaining: { easy: 0, medium: 0, hard: 10 } }), cfg);
-    expect(easy.date! < hard.date!).toBe(true);
+  it('measures gain from the rating at the start of the window', () => {
+    const f = computeForecast(input({ history: [...hist([40, 1260]), ...steady.map((p) => ({ ...p, rating: p.rating + 60 }))], current: 1340 }), cfg);
+    // started the window at 1260, now 1340 over 8 attempts → +10/problem
+    expect(f.gainPerProblem).toBe(10);
   });
 
   it('uses at least minSpanDays when you started recently', () => {
-    const f = computeForecast(input({ solves: mediums(1, 1, 0), historyStart: daysAgo(2) }), cfg);
+    const f = computeForecast(input({ history: hist([1, 1220], [1, 1240], [0, 1250]), current: 1250, historyStart: daysAgo(2) }), cfg);
     expect(f.spanDays).toBe(cfg.forecast.minSpanDays);
     expect(f.perWeek).toBe(3);
   });
 
-  it('reports a stall when nothing was solved in the window', () => {
-    const f = computeForecast(input({ solves: mediums(80, 70, 60) }), cfg);
-    expect(f.status).toBe('stalled');
-    expect(f.daysSinceLastSolve).toBe(60);
-    expect(f.date).toBeNull();
+  it('reports a stall with no attempts in the window, or no rating gain', () => {
+    const idle = computeForecast(input({ history: hist([80, 1220], [70, 1240], [60, 1260]), current: 1260 }), cfg);
+    expect(idle).toMatchObject({ status: 'stalled', daysSinceLastAttempt: 60, date: null });
+    const flat = computeForecast(input({ history: steady.map((p) => ({ ...p, rating: 1190 })), current: 1190 }), cfg);
+    expect(flat.status).toBe('stalled');
   });
 
-  it('leaves the late end open with a single recent solve', () => {
-    const f = computeForecast(input({ solves: mediums(90, 80, 5) }), cfg);
-    expect(f.status).toBe('ok');
-    expect(f.late).toBeNull();
-  });
-
-  it('is complete when nothing remains', () => {
-    const f = computeForecast(input({ solves: mediums(5, 4, 3), remaining: { easy: 0, medium: 0, hard: 0 }, total: 3 }), cfg);
-    expect(f.status).toBe('complete');
-    expect(f.atOnePerDay).toBeNull();
+  it('has no goal at the top level', () => {
+    const f = computeForecast(input({ history: steady, current: 1850 }), cfg);
+    expect(f).toMatchObject({ status: 'top', goal: null, atOnePerDay: null });
   });
 
   it('compares against a target date', () => {
-    const solves = mediums(27, 24, 20, 17, 13, 10, 6, 3); // projected 2027-02-05
-    const behind = computeForecast(input({ solves, targetDate: '2026-12-25' }), cfg).target!;
-    expect(behind).toMatchObject({ daysLeft: 28, passed: false, onTrack: false, requiredPerWeek: 5 });
-    const ahead = computeForecast(input({ solves, targetDate: '2027-03-01' }), cfg).target!;
+    const behind = computeForecast(input({ history: steady, current: 1280, targetDate: '2026-12-25' }), cfg).target!;
+    expect(behind).toMatchObject({ daysLeft: 28, passed: false, onTrack: false, requiredPerWeek: 3 });
+    const ahead = computeForecast(input({ history: steady, current: 1280, targetDate: '2027-03-01' }), cfg).target!;
     expect(ahead.onTrack).toBe(true);
-    const passed = computeForecast(input({ solves, targetDate: '2026-11-01' }), cfg).target!;
+    const passed = computeForecast(input({ history: steady, current: 1280, targetDate: '2026-11-01' }), cfg).target!;
     expect(passed).toMatchObject({ passed: true, requiredPerWeek: null });
   });
 
-  it('builds a cumulative history by day', () => {
-    const f = computeForecast(input({ solves: [...mediums(3), ...mediums(1), ...mediums(1)] }), cfg);
-    expect(f.history.map((h) => h.solved)).toEqual([1, 3]);
+  it('keeps the last rating of each day for the chart', () => {
+    const f = computeForecast(input({ history: hist([3, 1210], [1, 1220], [1, 1230]), current: 1230 }), cfg);
+    expect(f.history.map((h) => h.rating)).toEqual([1210, 1230]);
   });
 });
 
@@ -168,7 +162,8 @@ describe('active time on attempts', () => {
       recordAttempt(db, cfg, { slug, rubric: perfect, now: at(i * 60 + 20) });
     }
     const s = getStats(db, cfg, at(60 * 24));
-    expect(s.forecast).toMatchObject({ status: 'ok', solved: 3, total: 150, remaining: 147 });
+    expect(s.forecast).toMatchObject({ status: 'ok', goal: { label: 'Interview-ready', rating: 1400 }, attemptsInWindow: 3 });
+    expect(s.forecast.problemsNeeded).toBeGreaterThan(0);
     expect(s.forecast.target?.date).toBe('2027-06-30');
     expect(s.activeTime.easy).toEqual({ avgMinutes: 20, attempts: 3 });
   });

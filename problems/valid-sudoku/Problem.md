@@ -1,5 +1,5 @@
 # Valid Sudoku
-**Topic:** Arrays & Hashing · **Difficulty:** medium · **Original:** https://leetcode.com/problems/valid-sudoku/
+**Difficulty:** medium · **Original:** https://leetcode.com/problems/valid-sudoku/
 
 You are given a 9×9 Sudoku board that may be only partly filled. Decide whether the digits placed so far
 break any Sudoku rule:

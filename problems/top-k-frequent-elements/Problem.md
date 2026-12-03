@@ -1,5 +1,5 @@
 # Top K Frequent Elements
-**Topic:** Arrays & Hashing · **Difficulty:** medium · **Original:** https://leetcode.com/problems/top-k-frequent-elements/
+**Difficulty:** medium · **Original:** https://leetcode.com/problems/top-k-frequent-elements/
 
 You are given an integer array `nums` and an integer `k`. Return the `k` values that appear most often in `nums`.
 The values may be returned in any order.

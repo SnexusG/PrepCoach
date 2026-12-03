@@ -17,7 +17,7 @@ import { getWeakness, listDrills } from '../weaknesses';
 
 const cfg = loadConfig();
 const t0 = new Date(2026, 10, 20, 9);
-const perfect = { optimality: 1, approach: 1, codeQuality: 1, communication: 1 };
+const perfect = { timeOptimality: 1, spaceOptimality: 1, approach: 1, codeQuality: 1, communication: 1 };
 let db: DB;
 let a: number;
 let b: number;

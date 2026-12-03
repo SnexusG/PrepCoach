@@ -8,13 +8,16 @@ Review and record the user's solution. Arguments: `$ARGUMENTS`
 1. **Gather facts.** Identify the slug (arguments, or the open attempt in `npx prep context`).
    Read `problems/<slug>/Solution.java` and run `npx prep run-tests <slug>` yourself (this stores the fresh
    result on the attempt). Never rely on memory of earlier runs.
-2. **Review like an interviewer** — concise, grounded in the actual code and test output:
+2. **Review like an interviewer** — concise, grounded in the actual code and test output. Start by **revealing the
+   topic/pattern** (`npx prep problem <slug>`) if it wasn't named when the problem was served, and ask whether
+   they recognised it — that's part of `approach`:
    - correctness: test result; if failing, show the first failing case and ask them to find the cause
      (don't fix it). Offer to keep working instead of recording, unless they want to submit as is.
    - time and space complexity of *their* code (ask them to state it first if they haven't);
    - edge cases handled / missed; code quality and Java idioms;
-   - how it compares to the optimal approach — if theirs is optimal say so now; if not, say the optimal
-     complexity exists and (since they're submitting) briefly explain the better idea.
+   - how it compares to the optimal approach, **separately for time and for space** — if theirs is optimal say so
+     now; if not, say which one isn't, that the better complexity exists, and (since they're submitting) briefly
+     explain the better idea. A non-optimal submission is capped (time 0.5, space 0.65) and comes back as a review.
 3. **Ask 1–2 follow-up questions** (e.g. "what if the input were streamed?", "what if values were huge?",
    "can you do it in O(1) space?"). Wait for answers before recording; their answers count toward
    communication.
@@ -25,7 +28,7 @@ Review and record the user's solution. Arguments: `$ARGUMENTS`
    `--weakness "area[/Topic] :: general gap :: the specific slip"` for a gap nobody has logged yet. Then run:
    If you probed a weakness this attempt, add `--probe <id>` with its `--handled` or `--seen` (an unanswered or
    untested probe: leave it out). Then run:
-   `npx prep record-attempt <slug> --rubric "optimality=…,approach=…,codeQuality=…,communication=…,independence=…" [--probe ID] [--seen "ID: …"] [--handled "ID: …"] [--weakness "…"] --summary "<1–2 sentences: approach, outcome, key mistake>"`
+   `npx prep record-attempt <slug> --rubric "timeOptimality=…,spaceOptimality=…,approach=…,codeQuality=…,communication=…,independence=…" [--probe ID] [--seen "ID: …"] [--handled "ID: …"] [--weakness "…"] --summary "<1–2 sentences: approach, outcome, key mistake>"`
    (hints are taken from the log automatically).
 5. **Report the rating change in one line** using the CLI's numbers (e.g. "Linked List 1236 → 1251 (+15), review Nov 15
    since you needed the pattern hint"). Only struggles are reviewed: say "no review needed" for a clean solve, and

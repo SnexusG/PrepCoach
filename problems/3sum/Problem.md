@@ -1,5 +1,5 @@
 # 3Sum
-**Topic:** Two Pointers · **Difficulty:** medium · **Original:** https://leetcode.com/problems/3sum/
+**Difficulty:** medium · **Original:** https://leetcode.com/problems/3sum/
 
 Given an integer array `nums`, return every set of three values `[nums[i], nums[j], nums[k]]` taken from three
 **different positions** `i`, `j`, `k` whose sum is exactly `0`.

@@ -1,6 +1,6 @@
 # LRU Cache
 
-**Topic:** Linked List (+ Arrays & Hashing) · **Difficulty:** Medium · **Original:** https://leetcode.com/problems/lru-cache/
+**Difficulty:** Medium · **Original:** https://leetcode.com/problems/lru-cache/
 
 Build a key→value cache with a fixed capacity that, when full, throws out the entry that was
 **least recently used**. Both reading a key and writing a key count as "using" it.

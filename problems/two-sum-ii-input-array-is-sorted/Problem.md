@@ -1,5 +1,5 @@
 # Two Sum II - Input Array Is Sorted
-**Topic:** Two Pointers · **Difficulty:** medium · **Original:** https://leetcode.com/problems/two-sum-ii-input-array-is-sorted/
+**Difficulty:** medium · **Original:** https://leetcode.com/problems/two-sum-ii-input-array-is-sorted/
 
 You are given a **1-indexed** array of integers `numbers`, sorted in non-decreasing order, and an integer `target`.
 Find the two numbers at positions `index1 < index2` whose sum equals `target`, and return `[index1, index2]`

@@ -54,7 +54,7 @@ function DsaCard({ data }: { data: Dashboard | null }) {
           DSA · Java 17
           {data && (
             <span className="home-sheet">
-              {data.stats.prefs.sheetName} · {data.stats.prefs.difficulty}
+              {data.stats.prefs.sheetName}
             </span>
           )}
         </div>
@@ -165,20 +165,20 @@ function ProgressCard({ data }: { data: Dashboard }) {
   );
 }
 
-/** One line on when the sheet will be done, linking to the full forecast. */
+/** One line on when you reach the next level, linking to the full forecast. */
 function ForecastLine({ data }: { data: Dashboard }) {
   const f = data.stats.forecast;
   const t = f.target;
-  const showGoal = t && !t.passed && f.status !== 'complete';
+  const showGoal = t && !t.passed && f.status !== 'top';
   return (
     <div className="home-forecast">
       <span className="home-forecast-text">
-        {forecastHeadline(f, data.stats.prefs.sheetName)}
-        {f.status === 'ok' && <span className="muted"> · {f.perWeek}/week</span>}
+        {forecastHeadline(f)}
+        {f.status === 'ok' && <span className="muted"> · ~{f.problemsNeeded} problems at {f.perWeek}/week</span>}
       </span>
       {showGoal && (
         <span className={`goal-pill ${t.onTrack ? 'ok' : t.onTrack === false ? 'behind' : ''}`}>
-          Goal {fmtDay(t.date)}: {t.onTrack ? 'on track' : `needs ${t.requiredPerWeek}/week`}
+          Goal {fmtDay(t.date)}: {t.onTrack ? 'on track' : t.requiredPerWeek != null ? `needs ${t.requiredPerWeek}/week` : 'no pace yet'}
         </span>
       )}
       <Link to="/dashboard" className="home-forecast-link">

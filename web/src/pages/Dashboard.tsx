@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Line, LineChart, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { dashApi, fmtDate, fmtDelta, fmtMins, WEAKNESS_AREA_LABELS, type Dashboard as DashData, type Difficulty, type RatingLevel, type TopicStat } from '../api';
 import ForecastCard from '../components/ForecastCard';
 import LevelScale, { levelColor, levelIndex } from '../components/LevelScale';
@@ -41,21 +41,48 @@ function Trend({ d, span }: { d: number; span: string }) {
   );
 }
 
-// ---------------------------------------------------------------- rating over time (line)
+// ---------------------------------------------------------------- rating over time (line on level bands)
+
+type RatingPoint = { t: number; rating: number; start: boolean; delta: number | null };
+
+/** Y range: the data with some air, always reaching into the next level above so the goal band is in view. */
+function ratingDomain(points: RatingPoint[], levels: RatingLevel[]): [number, number] {
+  const vals = points.map((p) => p.rating);
+  const lo = Math.min(...vals);
+  const hi = Math.max(...vals);
+  const next = levels.find((l) => l.min > hi);
+  return [Math.floor((lo - 40) / 50) * 50, Math.ceil(((next ? Math.max(hi, next.min) : hi) + 40) / 50) * 50];
+}
 
 function RatingChart({ data }: { data: DashData }) {
-  const { stats, initialRating } = data;
+  const { stats, initialRating, labels: levels } = data;
   const [series, setSeries] = useState<string>('Overall');
   const attempted = stats.topics.filter((t) => t.attempts > 0).map((t) => t.topic);
 
-  const points = useMemo(() => {
+  const points = useMemo((): RatingPoint[] => {
     const topic = series === 'Overall' ? null : series;
     const rows = stats.ratingHistory.filter((h) => h.topic === topic);
     // Anchor the line at the starting rating so a single attempt still draws a segment.
     const first = rows[0];
-    const start = first ? [{ t: new Date(first.recordedAt).getTime() - 1, rating: initialRating, start: true }] : [];
-    return [...start, ...rows.map((h) => ({ t: new Date(h.recordedAt).getTime(), rating: Math.round(h.rating * 10) / 10, start: false }))];
+    const start = first ? [{ t: new Date(first.recordedAt).getTime() - 1, rating: initialRating, start: true, delta: null }] : [];
+    let prev = initialRating;
+    return [
+      ...start,
+      ...rows.map((h) => {
+        const rating = Math.round(h.rating * 10) / 10;
+        const delta = Math.round((rating - prev) * 10) / 10;
+        prev = rating;
+        return { t: new Date(h.recordedAt).getTime(), rating, start: false, delta };
+      }),
+    ];
   }, [stats.ratingHistory, series, initialRating]);
+
+  const [yMin, yMax] = points.length ? ratingDomain(points, levels) : [0, 0];
+  // Each level is a horizontal band, clipped to the visible range.
+  const bands = levels
+    .map((l, i) => ({ ...l, i, y1: Math.max(l.min, yMin), y2: Math.min(levels[i + 1]?.min ?? Infinity, yMax) }))
+    .filter((b) => b.y2 > b.y1);
+  const color = (rating: number) => levelColor(levelIndex(rating, levels), levels.length);
 
   return (
     <section className="card">
@@ -72,10 +99,21 @@ function RatingChart({ data }: { data: DashData }) {
       {points.length < 2 ? (
         <div className="empty">Your rating line starts after the first recorded attempt.</div>
       ) : (
-        <div className="chart">
-          <ResponsiveContainer width="100%" height={220}>
+        <div className="chart rating-chart">
+          <ResponsiveContainer width="100%" height={260}>
             <LineChart data={points} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
-              <CartesianGrid stroke="var(--grid)" vertical={false} />
+              {bands.map((b) => (
+                <ReferenceArea
+                  key={b.label}
+                  y1={b.y1}
+                  y2={b.y2}
+                  fill={levelColor(b.i, levels.length)}
+                  fillOpacity={0.16}
+                  stroke="none"
+                  ifOverflow="hidden"
+                  label={b.y2 - b.y1 >= 30 ? { value: b.label, position: 'insideTopRight', fill: 'var(--muted)', fontSize: 11 } : undefined}
+                />
+              ))}
               <XAxis
                 dataKey="t"
                 type="number"
@@ -88,28 +126,48 @@ function RatingChart({ data }: { data: DashData }) {
                 minTickGap={40}
               />
               <YAxis
-                domain={[(min: number) => Math.floor((Math.min(min, initialRating) - 20) / 10) * 10, (max: number) => Math.ceil((Math.max(max, initialRating) + 20) / 10) * 10]}
+                domain={[yMin, yMax]}
+                ticks={levels.map((l) => l.min).filter((m) => m > yMin && m < yMax)}
+                interval={0}
                 stroke="var(--axis)"
                 tick={{ fill: 'var(--muted)', fontSize: 12 }}
                 tickLine={false}
                 axisLine={false}
                 width={44}
+                allowDataOverflow
               />
-              <ReferenceLine y={initialRating} stroke="var(--axis)" strokeDasharray="4 4" label={{ value: 'start', fill: 'var(--muted)', fontSize: 11, position: 'insideTopLeft' }} />
               <Tooltip
                 cursor={{ stroke: 'var(--muted)', strokeWidth: 1 }}
                 content={({ active, payload }) => {
                   if (!active || !payload?.length) return null;
-                  const p = payload[0].payload as { t: number; rating: number; start: boolean };
+                  const p = payload[0].payload as RatingPoint;
                   return (
                     <div className="tip">
-                      <div className="tip-value">{p.rating}</div>
+                      <div className="tip-value">
+                        {p.rating}
+                        {p.delta !== null && <span className={`tip-delta ${p.delta >= 0 ? 'up' : 'down'}`}> {fmtDelta(p.delta)}</span>}
+                      </div>
+                      <div>
+                        <span className="lvl-dot" style={{ background: color(p.rating) }} /> {levels[levelIndex(p.rating, levels)]?.label}
+                      </div>
                       <div className="muted">{p.start ? 'starting rating' : new Date(p.t).toLocaleString()}</div>
                     </div>
                   );
                 }}
               />
-              <Line type="monotone" dataKey="rating" stroke="var(--series-1)" strokeWidth={2} dot={{ r: 4, fill: 'var(--series-1)', stroke: 'var(--panel)', strokeWidth: 2 }} activeDot={{ r: 5 }} isAnimationActive={false} />
+              <Line
+                type="linear"
+                dataKey="rating"
+                stroke="var(--text)"
+                strokeWidth={2}
+                dot={(props: { cx?: number; cy?: number; index?: number; payload?: RatingPoint }) => (
+                  <circle key={props.index} cx={props.cx} cy={props.cy} r={4} fill={color(props.payload?.rating ?? initialRating)} stroke="var(--panel)" strokeWidth={2} />
+                )}
+                activeDot={(props: { cx?: number; cy?: number; payload?: RatingPoint }) => (
+                  <circle cx={props.cx} cy={props.cy} r={6} fill={color(props.payload?.rating ?? initialRating)} stroke="var(--text)" strokeWidth={2} />
+                )}
+                isAnimationActive={false}
+              />
             </LineChart>
           </ResponsiveContainer>
         </div>
@@ -363,7 +421,7 @@ export default function Dashboard() {
       <NavBar>
         {data && (
           <span className="muted small">
-            {data.stats.prefs.sheetName} · {data.stats.prefs.difficulty}
+            {data.stats.prefs.sheetName}
             {data.session ? ` · session #${data.session.id} active` : ''}
           </span>
         )}

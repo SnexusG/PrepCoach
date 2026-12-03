@@ -346,7 +346,14 @@ export default function ProblemPage() {
       <NavBar game={false}>
         <h1>{problem.title}</h1>
         <span className={`badge ${problem.difficulty}`}>{problem.difficulty}</span>
-        <span className="muted topic">{[problem.topic, ...problem.secondaryTopics].join(' · ')}</span>
+        {/* Interviews don't name the pattern: the topic shows once you've finished an attempt (or it's a review). */}
+        {attempt && (attempt.status !== 'in_progress' || attempt.isReview) ? (
+          <span className="muted topic">{[problem.topic, ...problem.secondaryTopics].join(' · ')}</span>
+        ) : (
+          <span className="muted topic" title="Spotting the pattern is part of the problem. The topic shows after you submit.">
+            topic hidden
+          </span>
+        )}
         {attempt?.isReview && attempt.status === 'in_progress' && <span className="pill review">review</span>}
         <span className="spacer" />
         <HintPill attempt={attempt} meta={meta} />

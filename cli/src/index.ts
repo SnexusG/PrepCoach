@@ -35,6 +35,8 @@ import {
   problemFiles,
   ratingLabel,
   recordAttempt,
+  rescoreRatings,
+  computeOverallRating,
   pruneReviewQueue,
   recordHint,
   runProblemTests,
@@ -220,10 +222,11 @@ program
   .command('next')
   .description('pick the next problem (does not start the timer; run `prep start <slug>`)')
   .option('--topic <name>', 'restrict to a topic')
-  .option('--difficulty <level>', 'easy | medium | hard', parseDifficulty)
+  .option('--difficulty <level>', 'easy | medium | hard (default: matched to your rating in the topic)', parseDifficulty)
+  .option('--sheet <id>', 'only problems from this sheet (default: the whole catalog)')
   .option('--more-reviews', 'allow more than one review this session')
   .action((o) => {
-    const r = nextProblem(db(), cfg, { topic: o.topic, difficulty: o.difficulty, moreReviews: o.moreReviews });
+    const r = nextProblem(db(), cfg, { topic: o.topic, difficulty: o.difficulty, sheet: o.sheet, moreReviews: o.moreReviews });
     out(r, () => {
       const L: string[] = [];
       for (const a of r.openAttempts) {
@@ -234,11 +237,11 @@ program
         return L;
       }
       const s = r.selection;
-      L.push(`Next: ${s.title} (${s.slug}) — ${s.topic}, ${s.difficulty}${s.isReview ? ' — REVIEW' : ''}`);
+      L.push(`Next: ${s.title} (${s.slug}) — ${s.difficulty}${s.isReview ? ' — REVIEW' : ''}`);
+      L.push(`Topic (tutor only — don't tell the user until they've submitted): ${s.topic}`);
       L.push(`Why: ${s.reason}`);
       L.push(`Files: ${rel(r.problem.files.dir)} (${r.problem.files.generated ? 'generated' : 'NOT generated yet'})`);
       L.push(`Original: ${r.problem.url ?? '-'}`);
-      for (const sug of s.suggestions) L.push(`Suggestion: ${sug}`);
       L.push(`Start it with: prep start ${s.slug}${s.isReview ? ' --review' : ''}`);
       return L;
     });
@@ -332,7 +335,7 @@ program
 program
   .command('record-attempt <slug>')
   .description('record a finished attempt: computes outcome + Elo, updates weaknesses and the review queue')
-  .requiredOption('--rubric <json>', 'optimality, approach, codeQuality, communication [, independence, correctness] in 0..1 (JSON, @file, or k=v,k=v)')
+  .requiredOption('--rubric <json>', 'timeOptimality, spaceOptimality, approach, codeQuality, communication [, independence, correctness] in 0..1 (JSON, @file, or k=v,k=v)')
   .option('--hints <n>', 'hint level used (defaults to the logged level)', Number)
   .option('--weaknesses <json>', 'JSON array of {id?|description, topic?, kind?: observed|handled_well}')
   .option('--weakness <"area[/Topic] :: general description :: specific slip">', 'new general weakness, with this attempt\'s slip as the note (repeatable)', collect, [])
@@ -344,7 +347,7 @@ program
   .option('--tests-total <n>', 'override tests total (defaults to latest run)', Number)
   .action((slug, o) => {
     const rubric = parseObjectArg(o.rubric, '--rubric') as Rubric;
-    for (const k of ['optimality', 'approach', 'codeQuality', 'communication'] as const) {
+    for (const k of ['timeOptimality', 'spaceOptimality', 'approach', 'codeQuality', 'communication'] as const) {
       if (typeof rubric[k] !== 'number') throw new Error(`--rubric is missing numeric "${k}"`);
     }
     const weaknesses = weaknessObservations(o);
@@ -365,7 +368,7 @@ program
       const p = r.changes.find((c) => c.isPrimary);
       const L = [
         `Recorded attempt #${r.attemptId} on ${slug}${r.isReview ? ' (review)' : ''}: outcome ${r.outcome.score.toFixed(2)}` +
-          (r.outcome.raw > r.outcome.cap ? ` (capped from ${r.outcome.raw.toFixed(2)} by ${r.hintsUsed} hint level)` : '') +
+          (r.outcome.raw > r.outcome.cap ? ` (capped from ${r.outcome.raw.toFixed(2)} at ${r.outcome.cap.toFixed(2)})` : '') +
           ` · tests ${r.testsPassed}/${r.testsTotal} · ${mmss(r.activeTimeSec)} active` +
           (r.solveTimeSec - r.activeTimeSec > 600 ? ` (${mmss(r.solveTimeSec)} since start)` : ''),
       ];
@@ -568,9 +571,8 @@ program
 program
   .command('set')
   .description('set preferences')
-  .option('--sheet <id>', `active sheet (${listSheetFiles().join(', ')})`)
-  .option('--difficulty <level>', 'preferred difficulty', parseDifficulty)
-  .option('--target-date <YYYY-MM-DD>', 'goal date for finishing the sheet ("none" clears it)')
+  .option('--sheet <id>', `collection shown for progress (${listSheetFiles().join(', ')}); problems come from the whole catalog`)
+  .option('--target-date <YYYY-MM-DD>', 'goal date for reaching the next level ("none" clears it)')
   .action((o) => {
     const d = db();
     if (o.sheet) {
@@ -578,11 +580,10 @@ program
       importSheet(d, cfg, sheet);
       setPreference(d, 'active_sheet', o.sheet);
     }
-    if (o.difficulty) setPreference(d, 'difficulty', o.difficulty);
     if (o.targetDate !== undefined) setPreference(d, 'target_date', parseTargetDate(o.targetDate) ?? '');
     const p = getPrefs(d);
     const targetDate = getPreference(d, 'target_date') || null;
-    out({ ...p, targetDate }, () => `Sheet: ${p.sheetName} (${p.sheet}) · difficulty: ${p.difficulty} · target date: ${targetDate ?? 'none'}`);
+    out({ ...p, targetDate }, () => `Collection: ${p.sheetName} (${p.sheet}) · target date: ${targetDate ?? 'none'}`);
   });
 
 // ---------------- tag ----------------
@@ -677,6 +678,17 @@ program
     fs.mkdirSync(paths.backups, { recursive: true });
     await db().backup(file);
     out({ file }, () => `Backed up to ${rel(file)}`);
+  });
+
+// ---------------- rescore ----------------
+program
+  .command('rescore')
+  .description('recompute every outcome and rating from the stored attempts with the current config (back up first)')
+  .action(() => {
+    const track = getPrefs(db()).track;
+    const before = computeOverallRating(db(), cfg, track);
+    const r = rescoreRatings(db(), cfg, track);
+    out(r, () => `Rescored ${r.attempts} attempt(s). Overall ${track.toUpperCase()}: ${Math.round(before)} → ${Math.round(r.overall)} (${ratingLabel(r.overall, cfg)})`);
   });
 
 // ---------------- doctor ----------------

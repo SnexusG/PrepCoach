@@ -3,7 +3,7 @@
 A local-only interview-prep coach for big-tech interviews. **Claude Code is the tutor**: it serves problems,
 runs the approach discussion like an interviewer, gives tiered hints and reviews your code. PrepCoach provides
 everything a chat is bad at: a Java editor with a test runner, a deterministic rating engine, weakness tracking
-with practice drills, spaced-repetition reviews, a progress dashboard with a completion forecast, and a
+with practice drills, spaced-repetition reviews, a progress dashboard with a readiness forecast, and a
 **hands-free voice conversation** with the tutor.
 
 No LLM API key is needed: the tutor (and the drill-question writer) run on your Claude subscription through the
@@ -90,10 +90,10 @@ Run `claude` in the repo and use the same slash commands. The web editor and das
 ## Pages
 
 - **Home** `/`: one obvious next step (start a session, resume the open problem, or the next problem), the
-  completion forecast, quick facts, and Mixed practice.
+  readiness forecast, quick facts, and Mixed practice.
 - **Drill** `/drill`: Mixed practice across your focus areas, or practice on one; each answer gets feedback and
   an explanation.
-- **Dashboard** `/dashboard`: rating, trend and label; completion forecast with a goal date; topic ratings
+- **Dashboard** `/dashboard`: rating, trend and label; readiness forecast (when you reach the next level) with a goal date; topic ratings
   (weakest first, hatched = low confidence); rating over time; weaknesses with recent slips; reviews due; sheet
   completion; recent attempts.
 - **Problem** `/problem/<slug>`: statement, Monaco Java editor (picks up edits from your IDE), test runner,
@@ -104,12 +104,19 @@ Run `claude` in the repo and use the same slash commands. The web editor and das
 ## How rating works
 
 - **Outcome.** Each attempt gets an outcome score from 0 to 1. Correctness comes from the tests. The tutor
-  scores optimality, approach, code quality and communication. Independence is scaled by hints, and each hint
-  level caps the maximum outcome.
-- **Elo.** The outcome feeds an Elo update of the topic rating against the problem's difficulty rating.
-  Secondary topics move at half weight and reviews at reduced weight.
-- **Overall.** The overall DSA rating is a weighted average of topic ratings, weighted by interview frequency
-  and by confidence (how many attempts back it up).
+  scores time and space optimality, approach, code quality and communication. Independence is scaled by hints.
+  Each hint level caps the maximum outcome, failing tests cap it at `0.5 × passed/total`, and a solution that isn't
+  optimal is capped at 0.5 (time) or 0.65 (space) and comes back as a review.
+- **Topic rating.** The rating your outcomes support: the R at which the expected scores (Elo formula) against
+  the problems you played match your outcomes. It starts from 3 phantom average attempts at 1200, recent attempts
+  count more, secondary topics and reviews count at half weight. Scoring 0.5 on mediums (1400) puts you at 1400;
+  a steady 0.85 on mediums settles around 1700.
+- **Overall.** The overall DSA rating averages the topic ratings by interview frequency. Topics you haven't tried
+  count at 1200, so it measures readiness across the whole track.
+- **Problem choice.** Not tied to a sheet: from the whole catalog, the tutor serves the topic with the most
+  readiness to gain (frequent, weak or untested), mixes topics, and matches difficulty to your rating there. The
+  topic isn't named until you submit — spotting the pattern is part of the interview.
+- **Forecast.** When you reach the next level, from the rating you gain per problem and your problems a week.
 - **Reviews.** Only problems you struggled with (failed tests, a pattern hint or more, heavy steering) are
   scheduled for spaced-repetition review; a clean review takes them off the list.
 - **Weaknesses.** General skill gaps (e.g. "not comfortable with the cost of Java collection operations"), each
@@ -130,8 +137,8 @@ prep run-tests <slug>       compile and test Solution.java
 prep reviews                spaced-repetition queue
 prep weakness list | focus   your weaknesses / which one to probe or drill next
 prep stt-setup              install local Whisper speech recognition
-prep set --sheet neetcode150 --difficulty medium
-prep set --target-date 2027-03-31        # goal date for the completion forecast ("none" clears it)
+prep set --sheet neetcode150             # collection shown for progress (problems come from the whole catalog)
+prep set --target-date 2027-03-31        # goal date for reaching the next level ("none" clears it)
 prep backup                 copy the DB to data/backups/prep-<timestamp>.db
 ```
 
@@ -141,7 +148,7 @@ Run `npx prep --help` for everything.
 
 ```
 core/      shared library: DB + migrations, rating, selection, spaced repetition, weaknesses and drills,
-           active time, completion forecast, Java runner
+           active time, readiness forecast, Java runner
 cli/       the `prep` CLI (single source of truth for state)
 server/    Express API, voice-tutor bridge (headless Claude Code), drill writer/grader, local TTS (Kokoro),
            stt/ = the Whisper speech-recognition helper (Python)

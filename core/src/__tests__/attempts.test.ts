@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../config';
-import { expectedScore } from '../rating';
+import { performanceRating } from '../rating';
 import { openDb, seed, topicId, type DB } from '../db';
 import {
   abandonAttempt,
@@ -9,6 +9,7 @@ import {
   problemStatuses,
   pruneReviewQueue,
   recordAttempt,
+  rescoreRatings,
   recordHint,
   recordTestRun,
   startAttempt,
@@ -20,7 +21,7 @@ import { weaknessesWithExamples } from '../queries';
 const cfg = loadConfig();
 const t0 = new Date(2026, 10, 8, 10, 0, 0);
 const t1 = new Date(2026, 10, 8, 10, 25, 0);
-const perfect = { optimality: 1, approach: 1, codeQuality: 1, communication: 1 };
+const perfect = { timeOptimality: 1, spaceOptimality: 1, approach: 1, codeQuality: 1, communication: 1 };
 
 let db: DB;
 
@@ -66,10 +67,12 @@ describe('recordAttempt', () => {
     expect(r.solveTimeSec).toBe(25 * 60);
     expect(r.changes).toHaveLength(2);
     const [primary, secondary] = r.changes;
-    expect(primary).toMatchObject({ topic: 'Two Pointers', isPrimary: true, before: 1200, k: 48 });
-    expect(primary.delta).toBeCloseTo(36.47, 1);
+    expect(primary).toMatchObject({ topic: 'Two Pointers', isPrimary: true, before: 1200, weight: 1 });
+    expect(primary.after).toBe(performanceRating([{ problemRating: 1400, outcome: 1, weight: 1 }], cfg));
     expect(secondary).toMatchObject({ topic: 'Arrays & Hashing', isPrimary: false, weight: 0.5 });
-    expect(secondary.delta).toBeCloseTo(18.23, 1);
+    expect(secondary.after).toBe(performanceRating([{ problemRating: 1400, outcome: 1, weight: 0.5 }], cfg));
+    expect(secondary.delta).toBeGreaterThan(0);
+    expect(secondary.delta).toBeLessThan(primary.delta);
 
     expect(rating('Two Pointers')).toMatchObject({ rating: primary.after, attempts: 1 });
     expect(rating('Arrays & Hashing')).toMatchObject({ rating: secondary.after, attempts: 0 });
@@ -124,7 +127,7 @@ describe('recordAttempt', () => {
     startAttempt(db, 'two-sum', { now: t0 });
     recordTestRun(db, 'two-sum', 6, 10, t0);
     const first = recordAttempt(db, cfg, { slug: 'two-sum', rubric: perfect, now: t0 });
-    expect(first.review.reasons).toEqual(['tests 6/10']);
+    expect(first.review.reasons).toEqual(['tests 6/10', 'outcome 0.30']); // failing tests cap the outcome at 0.5 × 6/10
     startAttempt(db, 'two-sum', { isReview: true, now: t1 });
     recordHint(db, cfg, 'two-sum', 2, t1);
     recordTestRun(db, 'two-sum', 10, 10, t1);
@@ -171,14 +174,39 @@ describe('recordAttempt', () => {
   });
 });
 
+describe('rescoreRatings', () => {
+  it('replays history to the same ratings, and re-derives outcomes with the current config', () => {
+    startAttempt(db, '3sum', { now: t0 });
+    recordTestRun(db, '3sum', 15, 15, t0);
+    recordAttempt(db, cfg, { slug: '3sum', rubric: perfect, now: t0 });
+    startAttempt(db, 'number-of-islands', { now: t0 });
+    abandonAttempt(db, cfg, 'number-of-islands', { now: t1 });
+    startAttempt(db, 'two-sum', { now: t1 });
+    recordTestRun(db, 'two-sum', 6, 10, t1);
+    recordAttempt(db, cfg, { slug: 'two-sum', rubric: perfect, now: t1 });
+    const live = { tp: rating('Two Pointers').rating, g: rating('Graphs').rating, overall: computeOverallRating(db, cfg, 'dsa') };
+
+    expect(rescoreRatings(db, cfg, 'dsa')).toEqual({ attempts: 3, overall: live.overall });
+    expect(rating('Two Pointers')).toMatchObject({ rating: live.tp, attempts: 1 });
+    expect(rating('Graphs')).toMatchObject({ rating: live.g, attempts: 1 });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM rating_history WHERE topic_id IS NULL').get()).toEqual({ n: 3 });
+
+    // a stricter failing-tests cap re-scores the old attempt
+    const strict = structuredClone(cfg);
+    strict.rating.failedTestsCap = 0.1;
+    rescoreRatings(db, strict, 'dsa');
+    const o = db.prepare("SELECT outcome_score AS o FROM attempts WHERE problem_slug = 'two-sum'").get() as { o: number };
+    expect(o.o).toBeCloseTo(0.06);
+  });
+});
+
 describe('abandonAttempt', () => {
   it('counts as a loss in the rating, schedules no review, and the problem stays unsolved', () => {
     startAttempt(db, 'number-of-islands', { now: t0 });
     const a = abandonAttempt(db, cfg, 'number-of-islands', { summary: 'stuck on approach', now: t1 });
     expect(a).toMatchObject({ status: 'abandoned', solveTimeSec: 1500, tutorSummary: 'stuck on approach' });
-    // Elo with outcome = abandonOutcome (0): a medium (1400) against a fresh 1200 topic, provisional K.
-    const expected = expectedScore(1400, 1200);
-    const delta = cfg.rating.kFactor.provisional * (cfg.rating.abandonOutcome - expected);
+    // Scored as outcome = abandonOutcome (0) against a medium (1400) in a fresh 1200 topic.
+    const delta = performanceRating([{ problemRating: 1400, outcome: cfg.rating.abandonOutcome, weight: 1 }], cfg) - 1200;
     expect(delta).toBeLessThan(0);
     expect(a.changes[0]).toMatchObject({ topic: 'Graphs', isPrimary: true, before: 1200 });
     expect(a.changes[0].delta).toBeCloseTo(delta, 1);
@@ -187,7 +215,7 @@ describe('abandonAttempt', () => {
     expect(a.overallAfter).toBeLessThan(a.overallBefore);
     expect(db.prepare('SELECT COUNT(*) AS n FROM rating_history WHERE topic_id IS NULL').get()).toEqual({ n: 1 });
     expect(db.prepare('SELECT COUNT(*) AS n FROM review_queue').get()).toEqual({ n: 0 });
-    const st = problemStatuses(db, 'neetcode150').find((p) => p.slug === 'number-of-islands')!;
+    const st = problemStatuses(db, { sheet: 'neetcode150' }).find((p) => p.slug === 'number-of-islands')!;
     expect(st.status).toBe('abandoned');
     expect(st.lastAbandonedAt).toBe(t1.toISOString());
   });
@@ -202,7 +230,7 @@ describe('problemStatuses', () => {
     recordTestRun(db, '3sum', 5, 15, t1);
     recordAttempt(db, cfg, { slug: '3sum', rubric: perfect, now: t1 });
     startAttempt(db, 'number-of-islands', { now: t1 });
-    const map = Object.fromEntries(problemStatuses(db, 'neetcode150').map((s) => [s.slug, s.status]));
+    const map = Object.fromEntries(problemStatuses(db, { sheet: 'neetcode150' }).map((s) => [s.slug, s.status]));
     expect(map).toEqual({ 'two-sum': 'solved', '3sum': 'failed', 'number-of-islands': 'in_progress' });
   });
 });

@@ -230,7 +230,7 @@ export default function TutorPanel() {
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [t.entries, t.interim]);
+  }, [t.entries, t.interim, t.outbox]);
 
   const collapsed = t.listening && !t.settings.chatInVoice;
   const busy = t.state === 'thinking' || t.state === 'starting';
@@ -325,6 +325,26 @@ export default function TutorPanel() {
             <Entry e={e} />
           </Fragment>
         ))}
+        {t.outbox.map((m) =>
+          m.failed ? (
+            <div key={m.id} className="t-msg user t-failed">
+              {m.text}
+              <div className="t-send-status">
+                Not sent ·{' '}
+                <button className="link-btn" onClick={() => t.retry(m.id)}>
+                  Retry
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div key={m.id} className="t-msg user t-sending" aria-busy="true">
+              {m.text}
+              <div className="t-send-status" role="status">
+                <span className="t-spinner" aria-hidden="true" /> sending…
+              </div>
+            </div>
+          ),
+        )}
         {t.interim && <div className="t-msg user interim">{t.interim}</div>}
       </div>
       )}
