@@ -213,6 +213,7 @@ export interface Dashboard {
     prefs: { sheet: string; sheetName: string };
     overall: { rating: number; label: string; trend7d: number; trend30d: number };
     topics: TopicStat[];
+    solved: number;
     completion: { solved: number; total: number; byDifficulty: Record<Difficulty, { solved: number; total: number }> };
     weaknesses: { active: number; improving: number; resolved: number };
     reviews: { due: number; upcoming7d: number };

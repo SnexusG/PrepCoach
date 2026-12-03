@@ -9,7 +9,7 @@ In the web app there is a **Drill page** (http://localhost:5173/drill) with a de
 choice, typed answers, spot-the-bug — that records results by itself. If the user is in the web app and isn't
 asking for a spoken drill, suggest the Drill page in one line instead. Otherwise (terminal, or voice), run it here:
 
-Drills are quick practice on the **skill gap**, not on a problem: they never use a problem from the sheet that
+Drills are quick practice on the **skill gap**, not on a problem: they never use a problem from the catalog that
 the user hasn't solved (no spoilers), and they don't count as hints.
 
 1. **Pick the weakness.**

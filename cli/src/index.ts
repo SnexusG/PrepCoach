@@ -633,7 +633,8 @@ program
       const pc = (a: number, b: number) => (b ? Math.round((100 * a) / b) : 0);
       const L = [
         `DSA rating ${Math.round(s.overall.rating)} — ${s.overall.label} (7d ${sign(s.overall.trend7d)}, 30d ${sign(s.overall.trend30d)})`,
-        `${s.prefs.sheetName}: ${s.completion.solved}/${s.completion.total} solved (${pc(s.completion.solved, s.completion.total)}%) — ` +
+        `Solved ${s.solved} problem${s.solved === 1 ? '' : 's'} · collection ${s.prefs.sheetName}: ${s.completion.solved}/${s.completion.total} ` +
+          `(${pc(s.completion.solved, s.completion.total)}%) — ` +
           DIFFICULTIES.map((d) => `${d} ${s.completion.byDifficulty[d].solved}/${s.completion.byDifficulty[d].total}`).join(', '),
         `Forecast: ${forecastLine(s.forecast)}`,
         `Average active time: ` +
@@ -642,7 +643,7 @@ program
           `Weaknesses: ${s.weaknesses.active} active, ${s.weaknesses.improving} improving, ${s.weaknesses.resolved} resolved · ` +
           `Reviews: ${s.reviews.due} due, ${s.reviews.upcoming7d} in next 7d`,
         '',
-        'Topic                        Rating  Att  Solved (E/M/H)   Label',
+        'Topic                        Rating  Att  Collection E/M/H Label',
       ];
       for (const t of [...s.topics].sort((a, b) => a.rating - b.rating)) {
         const solved = DIFFICULTIES.map((d) => `${t.solved[d]}/${t.total[d]}`).join(' ');

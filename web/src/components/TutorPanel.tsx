@@ -6,7 +6,7 @@ import { englishVoices } from '../tutor/speech';
 import { useTutor, type TranscriptEntry } from '../tutor/TutorContext';
 
 const ACTIONS: { label: string; cmd: string; title: string; href?: string }[] = [
-  { label: 'Start session', cmd: '/prep-start', title: 'Status and confirm sheet + difficulty' },
+  { label: 'Start session', cmd: '/prep-start', title: 'Status, then a warm-up drill or the first problem' },
   { label: 'Next problem', cmd: '/next', title: 'Serve the next problem' },
   { label: 'Hint', cmd: '/hint', title: 'Tiered hint — cost is announced first' },
   { label: 'Submit', cmd: '/submit', title: 'Interviewer review and record the attempt' },
@@ -226,14 +226,16 @@ export default function TutorPanel() {
   const visible = showEarlier ? t.entries : t.entries.filter(inScope);
   useEffect(() => setShowEarlier(false), [t.scope]);
 
+  const collapsed = t.listening && !t.settings.chatInVoice;
+  const busy = t.state === 'thinking' || t.state === 'starting';
+  // Typing dots: the tutor is working on a reply but no text has streamed in yet (and nothing of ours is still in flight).
+  const last = t.entries[t.entries.length - 1];
+  const typing = busy && !t.outbox.some((m) => !m.failed) && !(last?.role === 'tutor' && last.streaming && last.text);
   // Keep the newest message in view.
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [t.entries, t.interim, t.outbox]);
-
-  const collapsed = t.listening && !t.settings.chatInVoice;
-  const busy = t.state === 'thinking' || t.state === 'starting';
+  }, [t.entries, t.interim, t.outbox, typing]);
   const status = !t.connected
     ? 'offline'
     : t.speaking
@@ -344,6 +346,11 @@ export default function TutorPanel() {
               </div>
             </div>
           ),
+        )}
+        {typing && (
+          <div className="t-msg bot t-typing" role="status" aria-label="Tutor is typing">
+            <span /><span /><span />
+          </div>
         )}
         {t.interim && <div className="t-msg user interim">{t.interim}</div>}
       </div>

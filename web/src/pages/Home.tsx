@@ -52,11 +52,6 @@ function DsaCard({ data }: { data: Dashboard | null }) {
       <section className="home-hero">
         <div className="home-track">
           DSA · Java 17
-          {data && (
-            <span className="home-sheet">
-              {data.stats.prefs.sheetName}
-            </span>
-          )}
         </div>
         <h1>{title}</h1>
         <p className="home-lead">{lead}</p>
@@ -90,12 +85,11 @@ function DsaCard({ data }: { data: Dashboard | null }) {
 
 /** Where you stand: rating and level, the three numbers that matter, and the finish forecast. */
 function ProgressCard({ data }: { data: Dashboard }) {
-  const { overall, completion, reviews, weaknesses } = data.stats;
+  const { overall, solved, topics, reviews, weaknesses } = data.stats;
   const game = data.game;
   const levels = data.labels;
   const idx = levelIndex(overall.rating, levels);
   const color = levelColor(idx, levels.length);
-  const pct = completion.total ? (100 * completion.solved) / completion.total : 0;
 
   return (
     <section className="home-progress">
@@ -125,12 +119,9 @@ function ProgressCard({ data }: { data: Dashboard }) {
         <Link to="/dashboard" className="home-stat">
           <span className="home-stat-label">Solved</span>
           <span className="home-stat-value">
-            {completion.solved}
-            <span className="home-stat-of"> / {completion.total}</span>
+            {solved}
           </span>
-          <span className="meter">
-            <span className="meter-fill" style={{ width: `${pct}%`, display: 'block' }} />
-          </span>
+          <span className="home-stat-sub">across {topics.filter((t) => t.attempts > 0).length} topics practised</span>
         </Link>
         <Link to="/dashboard" className="home-stat">
           <span className="home-stat-label">Reviews due</span>

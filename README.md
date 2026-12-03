@@ -9,7 +9,8 @@ with practice drills, spaced-repetition reviews, a progress dashboard with a rea
 No LLM API key is needed: the tutor (and the drill-question writer) run on your Claude subscription through the
 `claude` CLI, and nothing in PrepCoach calls an LLM API directly.
 
-- **Track:** DSA (NeetCode 150 / Blind 75) in Java 17. System Design and Java Fundamentals are reserved for later.
+- **Track:** DSA in Java 17, aimed at overall interview readiness rather than finishing a list. The catalog comes from
+  NeetCode 150 / Blind 75, which are optional collections for tracking progress. System Design and Java Fundamentals are reserved for later.
 - **State:** SQLite (`data/prep.db`). All ratings and state changes go through the `prep` CLI.
 
 ```
@@ -78,11 +79,11 @@ Run `claude` in the repo and use the same slash commands. The web editor and das
 
 | Command | What it does |
 |---|---|
-| `/prep-start` | start a session: status, confirm sheet + difficulty |
+| `/prep-start` | start a session: status, then a warm-up drill or the first problem |
 | `/next` | serve the next problem (generates its files on first use, starts the timer) |
 | `/hint` | tiered hint (nudge → pattern → approach → full solution). The cost is announced first and every level is logged |
 | `/submit` | interviewer review, follow-ups, records the attempt |
-| `/abandon` | give up (no rating change, the problem stays unsolved and comes back later) |
+| `/abandon` | give up (counts as a loss in the rating; the problem stays unsolved and comes back later) |
 | `/status` | progress summary |
 | `/drill` | quick practice drill in the chat (`/drill all`, `/drill 2`, `/drill complexity`) |
 | `/end` | wrap up with three takeaways and the next focus |
@@ -94,8 +95,8 @@ Run `claude` in the repo and use the same slash commands. The web editor and das
 - **Drill** `/drill`: Mixed practice across your focus areas, or practice on one; each answer gets feedback and
   an explanation.
 - **Dashboard** `/dashboard`: rating, trend and label; readiness forecast (when you reach the next level) with a goal date; topic ratings
-  (weakest first, hatched = low confidence); rating over time; weaknesses with recent slips; reviews due; sheet
-  completion; recent attempts.
+  (weakest first, hatched = low confidence); rating over time; weaknesses with recent slips; reviews due; progress
+  through a collection (optional); recent attempts.
 - **Problem** `/problem/<slug>`: statement, Monaco Java editor (picks up edits from your IDE), test runner,
   active-time timer, hint level.
 - **History** `/history`: every attempt with filters. Click one for rubric, rating changes, hints,

@@ -131,6 +131,10 @@ export async function runJavaTests(problemDir: string, opts: RunOptions = {}): P
       const raw = String(
         e.stderr ||
           e.stdout ||
+          // 0xC0000142 (DLL init failed): Windows won't start console programs from a server whose console is gone
+          (e.code === 3221225794
+            ? 'javac could not start (Windows error 0xC0000142): the PrepCoach server lost its console. Restart `npm run dev`.'
+            : '') ||
           `javac exited with code ${e.code ?? '?'}${e.signal ? ` (signal ${e.signal})` : ''} and printed nothing - the machine is probably low on memory. Close some apps and run again.`,
       );
       const cleaned = raw

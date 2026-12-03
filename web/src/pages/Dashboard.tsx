@@ -236,7 +236,7 @@ function Completion({ data }: { data: DashData }) {
   return (
     <section className="card">
       <div className="card-head">
-        <h2>{prefs.sheetName} completion</h2>
+        <h2>Collection: {prefs.sheetName}</h2>
         <span className="muted small">
           {completion.solved}/{completion.total}
         </span>
@@ -419,12 +419,7 @@ export default function Dashboard() {
   return (
     <div className="dash-page">
       <NavBar>
-        {data && (
-          <span className="muted small">
-            {data.stats.prefs.sheetName}
-            {data.session ? ` · session #${data.session.id} active` : ''}
-          </span>
-        )}
+        {data?.session && <span className="muted small">session #{data.session.id} active</span>}
       </NavBar>
       <div className="dash-layout">
         <main className="dash">
@@ -447,9 +442,8 @@ export default function Dashboard() {
                     {data.stats.overall.label}
                   </span>
                 </Tile>
-                <Tile label="Solved" sub={<Meter value={data.stats.completion.solved} total={data.stats.completion.total} />}>
-                  {data.stats.completion.solved}
-                  <span className="muted"> / {data.stats.completion.total}</span>
+                <Tile label="Solved" sub={`across ${data.stats.topics.filter((t) => t.attempts > 0).length} topics practised`}>
+                  {data.stats.solved}
                 </Tile>
                 <Tile label="Reviews due" sub={`${data.stats.reviews.upcoming7d} more in the next 7 days`}>
                   {data.stats.reviews.due}

@@ -283,6 +283,9 @@ export interface Stats {
   prefs: Prefs;
   overall: { rating: number; label: string; trend7d: number; trend30d: number };
   topics: TopicStatRow[];
+  /** Distinct problems solved in the track, from any source: the progress count (not tied to a collection). */
+  solved: number;
+  /** Progress through the chosen collection (prefs.sheet), an optional view; topic solved/total rows use it too. */
   completion: { solved: number; total: number; byDifficulty: Record<Difficulty, { solved: number; total: number }> };
   weaknesses: { active: number; improving: number; resolved: number };
   reviews: { due: number; upcoming7d: number };
@@ -368,6 +371,7 @@ export function getStats(db: DB, cfg: PrepConfig, now = new Date()): Stats {
       trend30d: Math.round((overall - overallAt(db, cfg, track, daysAgo(30))) * 10) / 10,
     },
     topics,
+    solved: catalogProblems(db, { track }).filter((p) => p.status === 'solved').length,
     completion: {
       solved: problems.filter((p) => p.status === 'solved').length,
       total: problems.length,
@@ -497,8 +501,7 @@ export function renderContextMarkdown(c: ContextData): string {
   L.push('## Overall');
   L.push(
     `DSA rating **${Math.round(s.overall.rating)}** — ${s.overall.label} (7d ${fmtDelta(s.overall.trend7d)}, 30d ${fmtDelta(s.overall.trend30d)}) · ` +
-      `Solved ${s.completion.solved}/${s.completion.total} (${pct(s.completion.solved, s.completion.total)}%) — ` +
-      DIFFICULTIES.map((d) => `${d} ${s.completion.byDifficulty[d].solved}/${s.completion.byDifficulty[d].total}`).join(', ') +
+      `Solved ${s.solved} problem${s.solved === 1 ? '' : 's'} (collection ${s.completion.solved}/${s.completion.total})` +
       ` · Attempts: ${s.attempts.completed} completed, ${s.attempts.abandoned} abandoned`,
   );
   L.push(`Forecast: ${forecastLine(s.forecast)}`);

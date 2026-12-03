@@ -251,6 +251,12 @@ button.mic.on { background: #4a2323; border-color: var(--fail); }
 .t-failed .t-send-status { color: var(--fail); }
 .t-spinner { width: 10px; height: 10px; border: 2px solid var(--muted); border-top-color: transparent; border-radius: 50%; animation: t-spin 0.8s linear infinite; }
 @keyframes t-spin { to { transform: rotate(360deg); } }
+.t-typing { display: flex; gap: 4px; align-items: center; padding: 10px 12px; }
+.t-typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: t-blink 1.2s infinite ease-in-out; }
+.t-typing span:nth-child(2) { animation-delay: 0.2s; }
+.t-typing span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes t-blink { 0%, 80%, 100% { opacity: 0.3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .t-typing span { animation: none; opacity: 0.6; } }
 @media (prefers-reduced-motion: reduce) { .t-spinner { animation: none; border-top-color: var(--muted); } }
 .t-msg.bot { align-self: flex-start; background: var(--panel-2); }
 .t-msg.bot.streaming { border-left: 2px solid var(--accent); }

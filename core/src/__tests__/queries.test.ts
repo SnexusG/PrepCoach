@@ -88,6 +88,6 @@ describe('context', () => {
     expect(md).toContain('no complexity stated');
     expect(md).toContain('Abandoned, still unsolved: valid-anagram');
     expect(md).toContain('Upcoming (7d): two-sum');
-    expect(md).toContain('Solved 1/150');
+    expect(md).toContain('Solved 1 problem (collection 1/150)');
   });
 });
