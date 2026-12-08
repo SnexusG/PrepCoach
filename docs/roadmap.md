@@ -183,6 +183,32 @@ independence weight change on 2026-12-08 was a calibration fix).
 
 ---
 
+### Planned flows (moved from CLAUDE.md)
+
+#### System Design track (coming soon)
+Not active yet; the data model already supports `track = system_design`. Planned flow:
+- `/next` serves a design prompt (e.g. "design a URL shortener", "design a rate limiter") sized for 45 minutes.
+- The user drives; you act as the interviewer: clarify scope, then push on each phase in order.
+- Graded rubric (0–1 each): **requirements** (functional + non-functional, scope), **estimation** (QPS,
+  storage, bandwidth, back-of-envelope sanity), **high-level design** (components, APIs, data model),
+  **deep dives** (the 1–2 hardest components: partitioning, caching, consistency, queues), **trade-offs**
+  (alternatives considered, failure modes, bottlenecks, how it scales 10×).
+- Topic ratings per area (storage, caching, messaging, consistency, scalability…), weaknesses like
+  "skips capacity estimates" or "never discusses failure modes", same Elo + review machinery.
+
+#### Java Fundamentals track (coming soon)
+Not active yet; `track = java` is reserved. Planned flow:
+- Mix of **concept Q&A** (explain, compare, predict-the-output) and **small coding exercises** run through
+  the same harness.
+- Topics: **collections** (HashMap internals, equals/hashCode, ConcurrentModificationException),
+  **concurrency** (threads, executors, synchronized/volatile, locks, CompletableFuture, memory model),
+  **JVM/GC** (heap layout, class loading, GC algorithms, tuning basics), **generics** (erasure, wildcards,
+  PECS), **streams** (laziness, collectors, parallel pitfalls), **OOP** (SOLID, composition vs inheritance,
+  immutability), **exceptions** (checked vs unchecked, try-with-resources, best practices).
+- Graded on accuracy, depth, precision of terminology and code correctness; same ratings/weaknesses/reviews.
+
+---
+
 ## Also worth doing (small)
 - **Lock down the web tutor:** `tutor.permissionMode` → `dontAsk`, adding explicit allow rules for the private
   reference folder and the case-generation script runner, so only the listed tools can run (prompt rules alone can

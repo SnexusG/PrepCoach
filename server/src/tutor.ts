@@ -46,7 +46,18 @@ export type TutorEvent =
 export interface TutorBridgeOptions {
   /** Problem title for a slug (for the "Chat for …" label). */
   titleOf?: (slug: string) => string | null;
+  /** The problem's current code and a one-line summary of its last test run, attached to user messages. */
+  snapshotOf?: (slug: string) => EditorSnapshot | null;
 }
+
+export interface EditorSnapshot {
+  file: string;
+  code: string;
+  results: string | null;
+}
+
+/** Code longer than this isn't attached (the tutor reads the file instead). */
+const MAX_SNAPSHOT_CODE = 20_000;
 
 const VOICE_PROMPT = (refDir: string) => `
 # VOICE MODE (PrepCoach web app)
@@ -60,7 +71,10 @@ except Development mode: here you are only the tutor, whatever the user asks (CL
 - The problem statement, the code editor and test results are on the user's screen. Never read a statement,
   constraints or examples aloud. When you serve a problem, say its title, difficulty and why it was picked (never its topic, which is revealed at submit),
   give a one-sentence gist, then ask for the approach. The page navigates to it automatically after \`npx prep start\`.
-- The user's code autosaves to problems/<slug>/Solution.java — read it yourself instead of asking them to paste.
+- The user's code autosaves to problems/<slug>/Solution.java. Their messages may end with an [editor snapshot] block
+  (attached automatically, not typed by them) holding that code and the last test run. It's re-sent only when it
+  changes, so the latest one you've seen is current: use it instead of reading the file, and read the file only
+  when no snapshot for this problem has come yet. Never read tests.json (it can be megabytes): run \`npx prep run-tests\`.
 - If something must be shown rather than spoken (code at hint level 4, a status table), put it in a fenced code
   block — it is displayed, not read — and say "it's on your screen".
 - Don't narrate tool use ("let me run…"); just do it and speak the outcome.
@@ -91,6 +105,9 @@ export class TutorBridge extends EventEmitter {
   private pendingStarts = new Map<string, string>();
   private phase: 'text' | 'tools' | null = null;
   private resumeFailed = false;
+  /** What this conversation has already been shown (scope + content), so a snapshot is attached only on change. */
+  private sentCode = '';
+  private sentResults = '';
   /** Problem the conversation is currently about (set when the tutor runs `npx prep start <slug>`). */
   private scope: string | null = null;
   state: TutorState = 'stopped';
@@ -133,8 +150,42 @@ export class TutorBridge extends EventEmitter {
     if (this.state === 'thinking' && this.phase === 'text') this.interrupt();
     this.ensureStarted();
     this.addEntry({ id: randomUUID(), role: 'user', text: t, at: new Date().toISOString(), clientId });
-    this.write({ type: 'user', message: { role: 'user', content: t } });
+    const snapshot = this.snapshotBlock();
+    this.write({ type: 'user', message: { role: 'user', content: snapshot ? `${t}\n\n${snapshot}` : t } });
     this.setState('thinking');
+  }
+
+  /**
+   * The open problem's code and last test run, if either changed since this conversation last saw it. Saves the
+   * tutor a Read (a whole extra request) on most turns; the transcript shows only what the user typed.
+   */
+  private snapshotBlock(): string {
+    if (!this.scope || !this.opts.snapshotOf) return '';
+    let s: EditorSnapshot | null;
+    try {
+      s = this.opts.snapshotOf(this.scope);
+    } catch {
+      return '';
+    }
+    if (!s) return '';
+    const parts: string[] = [];
+    const code = `${this.scope}\0${s.code}`;
+    if (code !== this.sentCode && s.code.length <= MAX_SNAPSHOT_CODE) {
+      parts.push(`${s.file} (current):\n\`\`\`java\n${s.code.trimEnd()}\n\`\`\``);
+      this.sentCode = code;
+    }
+    const results = `${this.scope}\0${s.results ?? ''}`;
+    if (s.results && results !== this.sentResults) {
+      parts.push(`Last test run: ${s.results}`);
+      this.sentResults = results;
+    }
+    if (!parts.length) return '';
+    return [`[editor snapshot for ${this.scope}: attached automatically, not typed by the user; re-sent only when it changes]`, ...parts].join('\n');
+  }
+
+  /** A new Claude conversation has seen nothing yet. */
+  private forgetSnapshot() {
+    this.sentCode = this.sentResults = '';
   }
 
   /** Stop the current reply (barge-in). The process stays alive and keeps the conversation. */
@@ -152,6 +203,7 @@ export class TutorBridge extends EventEmitter {
     if (!this.sessionId && !this.entries.length) return;
     this.kill();
     this.sessionId = null;
+    this.forgetSnapshot();
     this.resumeFailed = false;
     this.current = null;
     fs.rmSync(path.join(this.dataDir, 'session.json'), { force: true });
@@ -184,6 +236,7 @@ export class TutorBridge extends EventEmitter {
   reset() {
     this.kill();
     this.sessionId = null;
+    this.forgetSnapshot();
     this.entries = [];
     this.current = null;
     fs.rmSync(path.join(this.dataDir, 'session.json'), { force: true });
@@ -214,6 +267,11 @@ export class TutorBridge extends EventEmitter {
       '--include-partial-messages',
       '--permission-mode', this.cfg.permissionMode,
       '--allowedTools', ...this.cfg.allowedTools,
+      '--tools', this.cfg.tools.join(','),
+      // no MCP servers and no user-level settings/plugins: their tool definitions and hooks would ride along on
+      // every request; project settings (.claude/commands, CLAUDE.md) still load
+      '--strict-mcp-config',
+      '--setting-sources', 'project,local',
       '--append-system-prompt', VOICE_PROMPT(refDir),
     ];
     if (this.cfg.model) args.push('--model', this.cfg.model);
@@ -241,6 +299,7 @@ export class TutorBridge extends EventEmitter {
       // Saved session is gone (e.g. cleaned up) — start fresh next time.
       this.resumeFailed = true;
       this.sessionId = null;
+      this.forgetSnapshot();
     }
     this.addEntry({
       id: randomUUID(),

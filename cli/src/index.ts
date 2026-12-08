@@ -42,6 +42,7 @@ import {
   runProblemTests,
   formatRunResult,
   verifyTests,
+  addTestCase,
   testsStatus,
   compareToReference,
   MIN_MUTANTS,
@@ -323,6 +324,23 @@ function testsLine(st: TestsStatus): string {
   if (st.state === 'stale') return 'Tests: verification STALE (tests.json, a helper class or the harness changed): run `prep verify-tests` again';
   return 'Tests: NOT verified: a pass is not proof yet; run `prep verify-tests` (docs/problem-generation.md step 6)';
 }
+
+// ---------------- add-case ----------------
+program
+  .command('add-case <slug>')
+  .description('append a test case to tests.json without reading it (makes the verification stale: verify again)')
+  .requiredOption('--name <name>', 'case name')
+  .requiredOption('--case <json>', '{"input":[...],"expected":...} or, for design problems, {"ops":[...],"args":[...],"expected":[...]}')
+  .action((slug, o) => {
+    let c: Record<string, unknown>;
+    try {
+      c = JSON.parse(o.case);
+    } catch (e) {
+      throw new Error(`--case is not valid JSON: ${(e as Error).message}`);
+    }
+    const n = addTestCase(slug, { name: o.name, ...c });
+    out({ slug, cases: n }, () => `Added case #${n} "${o.name}" to problems/${slug}/tests.json. Run the tests, then verify them again (prep verify-tests).`);
+  });
 
 // ---------------- verify-tests ----------------
 program

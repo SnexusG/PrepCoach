@@ -41,8 +41,9 @@ import {
   ratingLabel,
   type AttemptRow,
   testsStatus,
+  mainClass,
 } from '@prepcoach/core';
-import { TutorBridge, type TutorEvent } from './tutor';
+import { TutorBridge, type EditorSnapshot, type TutorEvent } from './tutor';
 import { buildPrompt, Stt } from './stt';
 import { DrillService } from './drills';
 import { Tts } from './tts';
@@ -312,7 +313,32 @@ app.get('/api/attempts/:id', (req, res) => {
 // ---------------- voice tutor (headless Claude Code) ----------------
 const tutor = new TutorBridge(tutorConfig(cfg), paths.root, path.join(paths.root, 'data', 'tutor'), {
   titleOf: (slug) => getProblem(db, slug).title,
+  snapshotOf: editorSnapshot,
 });
+
+/** The code the user is writing (Solution.java, or a design class's own file) and a one-line last test run. */
+function editorSnapshot(slug: string): EditorSnapshot | null {
+  const files = problemFiles(slug);
+  if (!files.generated) return null;
+  const main = `${mainClass(JSON.parse(fs.readFileSync(files.tests, 'utf8')))}.java`;
+  const file = fs.existsSync(files.solution) ? 'Solution.java' : main;
+  const code = readIf(path.join(files.dir, file));
+  if (code === null) return null;
+  const r = readLastResults(slug);
+  const short = (v: unknown) => {
+    const s = JSON.stringify(v) ?? 'undefined';
+    return s.length > 200 ? s.slice(0, 200) + '…' : s;
+  };
+  let results: string | null = null;
+  if (r) {
+    const f = r.firstFailure;
+    results = !r.compiled
+      ? `${r.ranAt} compile error: ${(r.compileError ?? '').slice(0, 300)}`
+      : `${r.ranAt} ${r.passed}/${r.total} passed` +
+        (f ? `; first failure #${f.index + 1} "${f.name}" (${f.status}): input ${short(f.input)}, expected ${short(f.expected)}, got ${short(f.actual ?? f.error)}` : '');
+  }
+  return { file: `problems/${slug}/${file}`, code, results };
+}
 tutor.adoptScope(
   (db.prepare(`SELECT problem_slug AS slug FROM attempts WHERE status = 'in_progress' ORDER BY id DESC LIMIT 1`).get() as { slug: string } | undefined)?.slug ??
     null,

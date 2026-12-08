@@ -80,6 +80,7 @@ dashboard) to see the problems a week it takes; `--target-date none` clears it.
 | `model` | `sonnet` | Claude model alias for the headless tutor (`null` = your Claude Code default) |
 | `permissionMode` | `auto` | headless sessions can't show permission prompts: `auto` lets Claude Code's classifier decide, `dontAsk` allows only `allowedTools` |
 | `allowedTools` | `npx prep`, Read, Glob, Grep, edits under `problems/` | always-allowed tools (Claude Code permission-rule syntax) |
+| `tools` | Bash, Read, Glob, Grep, Edit, Write | the only built-in tools the tutor has (`--tools`). It also runs without your MCP servers and user-level settings/plugins (`--strict-mcp-config --setting-sources project,local`): every tool definition is re-sent with each request, so this halves the tutor's per-request prompt |
 | `tts` | `kokoro` | `kokoro` = local neural voice; `browser` = the browser's built-in voices only |
 | `ttsDtype` | `fp32` | Kokoro precision. fp32 is fastest on desktop CPUs (~3× realtime); `q8` is smaller but slower |
 | `claudeBin` | `claude` | path to the Claude Code executable (or set `PREP_CLAUDE_BIN`) |

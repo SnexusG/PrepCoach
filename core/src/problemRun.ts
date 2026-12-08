@@ -143,3 +143,27 @@ export function compareToReference(r: RunResult, v: TestsVerification | undefine
   const ratio = ref.ms > 0 ? mine.timeMs / ref.ms : 1;
   return `Slowest reference case "${ref.name}": you ${mine.timeMs} ms vs reference ${ref.ms} ms (≈${ratio < 10 ? ratio.toFixed(1) : Math.round(ratio)}×)`;
 }
+
+/**
+ * Appends one case to tests.json (rewritten one case per line), so the tutor never has to read a file that can be
+ * megabytes. `c` is a case object: {input, expected} or, for design problems, {ops, args, expected}. Returns the
+ * new case count. Editing tests.json makes a verification stale, as it should.
+ */
+export function addTestCase(slug: string, c: Record<string, unknown>): number {
+  const file = problemFiles(slug).tests;
+  if (!fs.existsSync(file)) throw new Error(`No tests.json for "${slug}" yet.`);
+  const raw = fs.readFileSync(file, 'utf8');
+  const spec = JSON.parse(raw) as { design?: boolean; cases: Record<string, unknown>[] };
+  const need = spec.design ? ['ops', 'args', 'expected'] : ['input', 'expected'];
+  const missing = need.filter((k) => !(k in c));
+  if (missing.length) throw new Error(`Case is missing ${missing.join(', ')} (${spec.design ? 'design' : 'function'} problem).`);
+  if (typeof c.name !== 'string' || !c.name.trim()) throw new Error('Case needs a "name".');
+  if (spec.cases.some((x) => x.name === c.name)) throw new Error(`A case named "${c.name}" already exists.`);
+  spec.cases.push(c);
+  const { cases, ...head } = spec;
+  const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+  const headLines = Object.entries(head).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)},`);
+  const out = ['{', ...headLines, '  "cases": [', cases.map((x) => `    ${JSON.stringify(x)}`).join(`,${eol}`), '  ]', '}', ''].join(eol);
+  fs.writeFileSync(file, out);
+  return cases.length;
+}

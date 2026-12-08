@@ -188,6 +188,8 @@ export interface TutorConfig {
   permissionMode: 'auto' | 'dontAsk' | 'acceptEdits';
   /** Always-allowed tools (permission rule syntax). */
   allowedTools: string[];
+  /** Built-in tools the tutor has at all (--tools): fewer tool definitions = a smaller prompt on every request. */
+  tools: string[];
   /** Spoken replies: 'kokoro' = local neural voice (default), 'browser' = the browser's built-in voices only. */
   tts: 'kokoro' | 'browser';
   /** Kokoro model precision; fp32 is fastest on desktop CPUs. */
@@ -201,6 +203,7 @@ export const DEFAULT_TUTOR_CONFIG: TutorConfig = {
   model: null,
   permissionMode: 'auto',
   allowedTools: ['Bash(npx prep:*)', 'Read', 'Glob', 'Grep', 'Edit(problems/**)', 'Write(problems/**)'],
+  tools: ['Bash', 'Read', 'Glob', 'Grep', 'Edit', 'Write'],
   tts: 'kokoro',
   ttsDtype: 'fp32',
   freshConversationAfterHours: 4,
@@ -280,6 +283,7 @@ export function validateConfig(cfg: PrepConfig): void {
   if (t.tts && !['kokoro', 'browser'].includes(t.tts)) errors.push('tutor.tts must be "kokoro" or "browser"');
   if (t.ttsDtype && !['fp32', 'q8', 'q4'].includes(t.ttsDtype)) errors.push('tutor.ttsDtype must be "fp32", "q8" or "q4"');
   if (t.allowedTools && !Array.isArray(t.allowedTools)) errors.push('tutor.allowedTools must be an array of permission rules');
+  if (t.tools && !(Array.isArray(t.tools) && t.tools.length > 0)) errors.push('tutor.tools must be a non-empty array of tool names');
   if (t.freshConversationAfterHours !== undefined && !(t.freshConversationAfterHours > 0)) {
     errors.push('tutor.freshConversationAfterHours must be > 0');
   }

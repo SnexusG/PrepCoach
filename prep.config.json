@@ -88,6 +88,7 @@
     "model": "sonnet",
     "permissionMode": "auto",
     "allowedTools": ["Bash(npx prep:*)", "Read", "Glob", "Grep", "Edit(problems/**)", "Write(problems/**)"],
+    "tools": ["Bash", "Read", "Glob", "Grep", "Edit", "Write"],
     "tts": "kokoro",
     "ttsDtype": "fp32",
     "freshConversationAfterHours": 4
