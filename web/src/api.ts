@@ -235,7 +235,8 @@ export interface Dashboard {
   weaknesses: Weakness[];
   reviews: ReviewItem[];
   recent: AttemptSummary[];
-  session: { id: number; startedAt: string } | null;
+  /** problems = finished (submitted or abandoned) in this session. */
+  session: { id: number; startedAt: string; problems: number } | null;
   tracks: { id: string; name: string; enabled: boolean }[];
 }
 

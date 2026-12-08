@@ -245,6 +245,13 @@ app.post(
 
 // ---------------- dashboard & history ----------------
 
+/** The active session with how many problems were finished (submitted or abandoned) in it. */
+function sessionInfo() {
+  const s = activeSession(db);
+  if (!s) return null;
+  return { ...s, problems: listAttempts(db, { sessionId: s.id }).filter((a) => a.status !== 'in_progress').length };
+}
+
 /** Everything the dashboard shows, in one call (cheap: a handful of indexed SQLite queries). */
 app.get('/api/dashboard', (_req, res) => {
   const stats = getStats(db, cfg);
@@ -260,7 +267,7 @@ app.get('/api/dashboard', (_req, res) => {
     weaknesses: weaknessesWithExamples(db, stats.track, ['active', 'improving']),
     reviews: listReviews(db, new Date(), { withinDays: 7 }),
     recent: listAttempts(db, { track: stats.track, limit: 8, cfg }),
-    session: activeSession(db) ?? null,
+    session: sessionInfo(),
     tracks: tracks.map((t) => ({ ...t, enabled: !!t.enabled })),
     game: game ? { ...gameSummary(game), quests: [...game.state.quests.daily, ...game.state.quests.weekly], weeklyCount: game.state.quests.weekly.length } : null,
   });

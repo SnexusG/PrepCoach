@@ -39,7 +39,9 @@ function NextStep({ data }: { data: Dashboard | null }) {
     secondary = null;
   } else if (session) {
     title = 'Session in progress';
-    lead = `Session #${session.id} is active. Ready for another problem?`;
+    lead = session.problems
+      ? `${session.problems} problem${session.problems === 1 ? '' : 's'} so far this session. Ready for another?`
+      : 'Your tutor is ready. Pick up with the next problem.';
     primary = { label: 'Next problem', voice: true, run: () => go('/next', true) };
     secondary = { label: 'Type instead', run: () => go('/next', false) };
   } else if (isNewUser(data)) {
