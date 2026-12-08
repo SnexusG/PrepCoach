@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Flame, ListChecks, Snowflake } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import { gameApi } from '../api';
 import { useTutor } from '../tutor/TutorContext';
@@ -17,10 +18,19 @@ function GameChip() {
       className="game-chip"
       title={`${data.streak}-day streak${data.activeToday ? '' : ' — practise today to keep it'} · quests ${data.questsDone}/${data.questsTotal} · ${data.badges}/${data.badgesTotal} badges · ${Math.round(data.rating)} ${data.label}`}
     >
-      <span className={`gc-streak ${data.activeToday ? 'lit' : ''}`}>🔥 {data.streak}</span>
-      {data.freezes > 0 && <span className="gc-freeze">❄{data.freezes > 1 ? data.freezes : ''}</span>}
+      <span className={`gc-streak ${data.activeToday ? 'lit' : ''}`}>
+        <Flame size={14} strokeWidth={1.5} /> {data.streak}
+      </span>
+      {data.freezes > 0 && (
+        <span className="gc-freeze">
+          <Snowflake size={14} strokeWidth={1.5} />
+          {data.freezes > 1 ? data.freezes : ''}
+        </span>
+      )}
       <span className="gc-sep" />
-      <span className="gc-quests">✓ {data.questsDone}/{data.questsTotal}</span>
+      <span className="gc-quests">
+        <ListChecks size={14} strokeWidth={1.5} /> {data.questsDone}/{data.questsTotal}
+      </span>
       <span className="gc-sep" />
       <span className="gc-level">
         <span className="lvl-dot" style={{ background: levelColor(idx, data.levels.length) }} />
@@ -34,7 +44,12 @@ function GameChip() {
 export default function NavBar({ children, game = true }: { children?: ReactNode; game?: boolean }) {
   return (
     <header className="topbar">
-      <NavLink to="/" className="brand">PrepCoach</NavLink>
+      <NavLink to="/" className="brand">
+        <svg className="brand-mark" viewBox="0 0 16 16" aria-hidden>
+          <path d="M2 12.5 6 8.5l3 2.5 5-6" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        PrepCoach
+      </NavLink>
       <nav className="nav">
         <NavLink to="/" end>Home</NavLink>
         <NavLink to="/drill">Drill</NavLink>

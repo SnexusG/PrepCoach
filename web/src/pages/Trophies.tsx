@@ -1,4 +1,6 @@
+import { Check, Flame, Snowflake } from 'lucide-react';
 import { fmtDate, fmtMins, gameApi, type Achievement, type GameState, type Quest } from '../api';
+import BadgeIcon from '../components/BadgeIcon';
 import { levelColor } from '../components/LevelScale';
 import NavBar from '../components/NavBar';
 import TutorPanel from '../components/TutorPanel';
@@ -13,7 +15,7 @@ export function QuestList({ quests, compact = false }: { quests: Quest[]; compac
       {quests.map((q) => (
         <li key={q.id} className={q.done ? 'done' : ''}>
           <span className="q-check" aria-hidden>
-            {q.done ? '✓' : ''}
+            {q.done && <Check size={12} strokeWidth={2} />}
           </span>
           <span className="q-title">{q.title}</span>
           {q.goal > 1 && (
@@ -75,7 +77,9 @@ function Badge({ a }: { a: Achievement }) {
   const locked = !a.unlockedAt;
   return (
     <div className={`badge-card ${a.rarity} ${locked ? 'locked' : ''}`} title={a.description}>
-      <span className="badge-icon">{locked ? '🔒' : a.icon}</span>
+      <span className="badge-icon">
+        <BadgeIcon id={a.id} locked={locked} />
+      </span>
       <b className="badge-name">{a.name}</b>
       <span className="badge-desc">{a.description}</span>
       {locked ? (
@@ -128,7 +132,7 @@ function TrophiesBody({ g }: { g: GameState }) {
     <>
       <section className="card streak-card">
         <div className="streak-hero">
-          <span className={`streak-flame ${s.activeToday ? 'lit' : ''}`}>🔥</span>
+          <Flame size={32} strokeWidth={1.5} className={`streak-flame ${s.activeToday ? 'lit' : ''}`} />
           <div>
             <div className="streak-num">
               {s.current} <span>day{s.current === 1 ? '' : 's'}</span>
@@ -138,7 +142,9 @@ function TrophiesBody({ g }: { g: GameState }) {
             </div>
             <div className="streak-meta">
               <span>Longest {s.longest}</span>
-              <span title="Earned every 7 days in a row; spent automatically on a missed day">❄ {s.freezes} freeze{s.freezes === 1 ? '' : 's'}</span>
+              <span title="Earned every 7 days in a row; spent automatically on a missed day">
+                <Snowflake size={12} strokeWidth={1.5} /> {s.freezes} freeze{s.freezes === 1 ? '' : 's'}
+              </span>
             </div>
           </div>
         </div>

@@ -9,7 +9,10 @@ export function levelIndex(rating: number, levels: RatingLevel[]): number {
   return idx;
 }
 
-/** Colour token for level i: a sequential ramp, so higher levels read as "more". */
+/** The level that marks interview readiness, drawn as the signature line on every rating view (null if the config has none). */
+export const readyLevel = (levels: RatingLevel[]) => levels.find((l) => /ready/i.test(l.label)) ?? null;
+
+/** Colour token for level i: one sequential ramp (greys below interview-ready, greens from it), so higher reads as "more". */
 export const levelColor = (i: number, n: number) =>
   `var(--lvl-${n <= 1 ? 4 : Math.round((4 * i) / (n - 1))})`;
 
@@ -43,6 +46,7 @@ export default function LevelScale({ rating, levels, compact = false }: { rating
   const pos = ((cur + within) / n) * 100;
   const next = levels[cur + 1];
   const toNext = next ? Math.ceil(next.min - rating) : 0;
+  const ready = readyLevel(levels);
 
   return (
     <div className={`lvl ${compact ? 'compact' : ''}`}>
@@ -59,7 +63,7 @@ export default function LevelScale({ rating, levels, compact = false }: { rating
       </div>
       <div className="lvl-ticks">
         {levels.slice(1).map((l, i) => (
-          <span key={l.min} style={{ left: `${((i + 1) / n) * 100}%` }}>
+          <span key={l.min} className={l === ready ? 'ready' : undefined} style={{ left: `${((i + 1) / n) * 100}%` }}>
             {l.min}
           </span>
         ))}
@@ -68,7 +72,7 @@ export default function LevelScale({ rating, levels, compact = false }: { rating
         {!compact && levels[cur].meaning && <span className="lvl-meaning">{levels[cur].meaning}</span>}
         {next ? (
           <span className="lvl-next">
-            <b>{toNext}</b> to <span style={{ color: levelColor(cur + 1, n) }}>{next.label}</span>
+            <b>{toNext}</b> to {next.label}
           </span>
         ) : (
           <span className="lvl-next">Top level</span>

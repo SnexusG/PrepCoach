@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Line, LineChart, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Check, CircleDashed, Clock, X } from 'lucide-react';
+import { Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { dashApi, fmtDate, fmtDelta, fmtMins, WEAKNESS_AREA_LABELS, type Dashboard as DashData, type Difficulty, type RatingLevel, type TopicStat } from '../api';
 import ForecastCard from '../components/ForecastCard';
-import LevelScale, { levelColor, levelIndex } from '../components/LevelScale';
+import LevelScale, { levelColor, levelIndex, readyLevel } from '../components/LevelScale';
 import NavBar from '../components/NavBar';
 import TutorPanel from '../components/TutorPanel';
 import { useTutor } from '../tutor/TutorContext';
@@ -36,7 +37,7 @@ function Trend({ d, span }: { d: number; span: string }) {
   const cls = d > 0 ? 'up' : d < 0 ? 'down' : 'flat';
   return (
     <span className={`trend ${cls}`}>
-      {d > 0 ? '▲' : d < 0 ? '▼' : '•'} {fmtDelta(d)} <span className="muted">{span}</span>
+      {fmtDelta(d)} <span className="muted">in {span}</span>
     </span>
   );
 }
@@ -83,6 +84,7 @@ function RatingChart({ data }: { data: DashData }) {
     .map((l, i) => ({ ...l, i, y1: Math.max(l.min, yMin), y2: Math.min(levels[i + 1]?.min ?? Infinity, yMax) }))
     .filter((b) => b.y2 > b.y1);
   const color = (rating: number) => levelColor(levelIndex(rating, levels), levels.length);
+  const ready = readyLevel(levels);
 
   return (
     <section className="card">
@@ -108,20 +110,23 @@ function RatingChart({ data }: { data: DashData }) {
                   y1={b.y1}
                   y2={b.y2}
                   fill={levelColor(b.i, levels.length)}
-                  fillOpacity={0.16}
+                  fillOpacity={0.07}
                   stroke="none"
                   ifOverflow="hidden"
                   label={b.y2 - b.y1 >= 30 ? { value: b.label, position: 'insideTopRight', fill: 'var(--muted)', fontSize: 11 } : undefined}
                 />
               ))}
+              {ready && ready.min > yMin && ready.min < yMax && (
+                <ReferenceLine y={ready.min} stroke="var(--accent)" strokeOpacity={0.7} strokeDasharray="2 4" />
+              )}
               <XAxis
                 dataKey="t"
                 type="number"
                 scale="time"
                 domain={['dataMin', 'dataMax']}
                 tickFormatter={(t) => fmtDate(new Date(t).toISOString())}
-                stroke="var(--axis)"
-                tick={{ fill: 'var(--muted)', fontSize: 12 }}
+                stroke="var(--grid)"
+                tick={{ fill: 'var(--muted)', fontSize: 11, fontFamily: 'var(--mono)' }}
                 tickLine={false}
                 minTickGap={40}
               />
@@ -129,8 +134,7 @@ function RatingChart({ data }: { data: DashData }) {
                 domain={[yMin, yMax]}
                 ticks={levels.map((l) => l.min).filter((m) => m > yMin && m < yMax)}
                 interval={0}
-                stroke="var(--axis)"
-                tick={{ fill: 'var(--muted)', fontSize: 12 }}
+                tick={{ fill: 'var(--muted)', fontSize: 11, fontFamily: 'var(--mono)' }}
                 tickLine={false}
                 axisLine={false}
                 width={44}
@@ -187,7 +191,7 @@ function TopicBars({ topics, initial, levels }: { topics: TopicStat[]; initial: 
     <section className="card">
       <div className="card-head">
         <h2>Topic ratings</h2>
-        <span className="muted small">weakest first · bars show change from the {initial} start</span>
+        <span className="muted small">weakest first · change from the {initial} start · hatched: low confidence</span>
       </div>
       {attempted.length === 0 && <div className="empty">No topic attempted yet.</div>}
       <div className="dbars">
@@ -212,16 +216,13 @@ function TopicBars({ topics, initial, levels }: { topics: TopicStat[]; initial: 
                 <span className="lvl-dot" style={{ background: levelColor(levelIndex(t.rating, levels), levels.length) }} title={t.label} />{' '}
                 {Math.round(t.rating)} <span className="muted">{fmtDelta(d)}</span>
               </span>
-              <span className={`conf ${t.lowConfidence ? 'low' : ''}`}>
-                {t.lowConfidence ? `low confidence · ${t.attempts}` : `${t.attempts} attempts`}
-              </span>
             </div>
           );
         })}
       </div>
       {untouched.length > 0 && (
         <details className="untouched">
-          <summary>Not yet attempted ({untouched.length}) — at {initial}</summary>
+          <summary>Not yet attempted ({untouched.length}), at {initial}</summary>
           <div className="muted small">{untouched.map((t) => t.topic).join(' · ')}</div>
         </details>
       )}
@@ -283,12 +284,15 @@ function Weaknesses({ data }: { data: DashData }) {
           {data.stats.weaknesses.active} active · {data.stats.weaknesses.improving} improving · {data.stats.weaknesses.resolved} resolved
         </span>
       </div>
-      {data.weaknesses.length === 0 && <div className="empty">None logged yet — the tutor records the skill gaps behind your mistakes here.</div>}
+      {data.weaknesses.length === 0 && <div className="empty">None logged yet. The tutor records the skill gaps behind your mistakes here.</div>}
       <ul className="wlist">
         {data.weaknesses.map((w) => (
           <li key={w.id}>
             <div>
-              <span className={`wstatus ${w.status}`}>{w.status === 'active' ? '● active' : '◐ improving'}</span>
+              <span className={`wstatus ${w.status}`}>
+                <i className={`status-dot ${w.status}`} />
+                {w.status}
+              </span>
               <span className="muted small">
                 {' '}
                 {w.area ? WEAKNESS_AREA_LABELS[w.area] ?? w.area : 'General'}
@@ -306,7 +310,7 @@ function Weaknesses({ data }: { data: DashData }) {
               <ul className="wexamples small">
                 {w.examples.slice(0, 2).map((e) => (
                   <li key={e.attemptId}>
-                    <span className={e.kind === 'observed' ? 'muted' : 'st solved'}>{e.kind === 'observed' ? 'e.g.' : '✓'}</span>
+                    <span className={e.kind === 'observed' ? 'muted' : 'st solved'}>{e.kind === 'observed' ? 'e.g.' : <Check size={12} strokeWidth={1.5} />}</span>
                     {e.probed && <span className="muted" title="Tested on purpose by the tutor"> (probed)</span>}{' '}
                     {e.note ?? e.summary ?? ''}{' '}
                     <Link to={`/history?attempt=${e.attemptId}`} className="muted">
@@ -374,7 +378,7 @@ function Recent({ data }: { data: DashData }) {
               <th>Topic</th>
               <th>Result</th>
               <th className="num">Score</th>
-              <th className="num">Rating Δ</th>
+              <th className="num">Rating change</th>
               <th className="num">Hints</th>
               <th className="num">Time</th>
             </tr>
@@ -405,12 +409,12 @@ function Recent({ data }: { data: DashData }) {
 }
 
 export function StatusText({ a }: { a: { status: string; testsPassed: number | null; testsTotal: number | null } }) {
-  if (a.status === 'in_progress') return <span className="st progress">◷ in progress</span>;
-  if (a.status === 'abandoned') return <span className="st abandoned">⨯ abandoned</span>;
+  if (a.status === 'in_progress') return <span className="st progress"><Clock size={14} strokeWidth={1.5} /> in progress</span>;
+  if (a.status === 'abandoned') return <span className="st abandoned"><X size={14} strokeWidth={1.5} /> abandoned</span>;
   const all = a.testsTotal != null && a.testsPassed === a.testsTotal;
   return (
     <span className={`st ${all ? 'solved' : 'partial'}`}>
-      {all ? '✓ solved' : '◑ partial'} {a.testsTotal != null && <span className="muted">{a.testsPassed}/{a.testsTotal}</span>}
+      {all ? <Check size={14} strokeWidth={1.5} /> : <CircleDashed size={14} strokeWidth={1.5} />} {all ? 'solved' : 'partial'} {a.testsTotal != null && <span className="muted">{a.testsPassed}/{a.testsTotal}</span>}
     </span>
   );
 }
@@ -437,7 +441,7 @@ export default function Dashboard() {
                   label="DSA rating"
                   sub={
                     <>
-                      <Trend d={data.stats.overall.trend7d} span="7d" /> <Trend d={data.stats.overall.trend30d} span="30d" />
+                      <Trend d={data.stats.overall.trend7d} span="7 days" /> <Trend d={data.stats.overall.trend30d} span="30 days" />
                       <LevelScale rating={data.stats.overall.rating} levels={data.labels} />
                     </>
                   }
@@ -467,13 +471,11 @@ export default function Dashboard() {
                 <RatingChart data={data} />
                 <TopicBars topics={data.stats.topics} initial={data.initialRating} levels={data.labels} />
               </div>
-              <div className="grid2">
-                <Weaknesses data={data} />
-                <Reviews data={data} />
-              </div>
-              <div className="grid2">
-                <Completion data={data} />
-                <section className="card tracks">
+              {/* two independent columns, so a long weakness list doesn't leave holes beside the shorter cards */}
+              <div className="grid2 columns">
+                <div className="col">
+                  <Weaknesses data={data} />
+                  <section className="card tracks">
                   <div className="card-head">
                     <h2>Tracks</h2>
                   </div>
@@ -483,7 +485,12 @@ export default function Dashboard() {
                       <span className="muted small">{t.enabled ? 'active' : 'coming soon'}</span>
                     </div>
                   ))}
-                </section>
+                  </section>
+                </div>
+                <div className="col">
+                  <Reviews data={data} />
+                  <Completion data={data} />
+                </div>
               </div>
               <Recent data={data} />
             </>

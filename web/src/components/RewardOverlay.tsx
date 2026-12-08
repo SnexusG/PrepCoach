@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, Flame, Zap } from 'lucide-react';
 import { gameApi, type Rewards } from '../api';
 import { confettiFx, reducedMotion, sounds } from '../fx';
 import { useTutor } from '../tutor/TutorContext';
 import { usePolling } from '../usePolling';
-import LevelScale, { levelColor, levelIndex } from './LevelScale';
+import BadgeIcon from './BadgeIcon';
+import LevelScale from './LevelScale';
 
 /** Counts from `from` to `to` (ease-out) once `run` is true; jumps straight there when animations are off. */
 function useCountUp(from: number, to: number, run: boolean, animate: boolean, ms = 1200): number {
@@ -95,7 +97,7 @@ function RewardCard({ r, animate, onClose }: { r: Rewards; animate: boolean; onC
         : `${solve.title} recorded`
       : r.drills
         ? `Drill${r.drills > 1 ? 's' : ''} done`
-        : 'Nice work';
+        : 'Progress recorded';
 
   let delay = 0;
   const next = () => `${(delay += 0.12)}s`;
@@ -107,7 +109,7 @@ function RewardCard({ r, animate, onClose }: { r: Rewards; animate: boolean; onC
         <h2 className="rw-title">
           {r.levelUp ? (
             <>
-              Level up: <span style={{ color: levelColor(levelIndex(after, levels), levels.length) }}>{r.levelUp.to}</span>
+              Level up: <span className="rw-level">{r.levelUp.to}</span>
             </>
           ) : (
             title
@@ -132,10 +134,10 @@ function RewardCard({ r, animate, onClose }: { r: Rewards; animate: boolean; onC
 
         {r.streak.current > 0 && (
           <div className="rw-streak rw-item" style={{ animationDelay: next() }}>
-            <span className="rw-flame">🔥</span>
+            <Flame size={18} strokeWidth={1.5} className="rw-flame" />
             <b>{r.streak.current}-day streak</b>
             {r.streak.extended && <span className="rw-plus">+1 today</span>}
-            {r.streak.freezes > 0 && <span className="muted">· ❄ {r.streak.freezes} freeze{r.streak.freezes > 1 ? 's' : ''}</span>}
+            {r.streak.freezes > 0 && <span className="muted">· {r.streak.freezes} freeze{r.streak.freezes > 1 ? 's' : ''}</span>}
           </div>
         )}
 
@@ -143,7 +145,9 @@ function RewardCard({ r, animate, onClose }: { r: Rewards; animate: boolean; onC
           <div className="rw-badges">
             {r.badges.map((b) => (
               <div key={b.id} className={`rw-badge rw-item ${b.rarity}`} style={{ animationDelay: next() }}>
-                <span className="rw-badge-icon">{b.icon}</span>
+                <span className="rw-badge-icon">
+                  <BadgeIcon id={b.id} />
+                </span>
                 <span>
                   <b>{b.name}</b>
                   <span className="rw-badge-desc">{b.description}</span>
@@ -158,12 +162,12 @@ function RewardCard({ r, animate, onClose }: { r: Rewards; animate: boolean; onC
           <ul className="rw-list">
             {r.quests.map((q) => (
               <li key={q.id} className="rw-item" style={{ animationDelay: next() }}>
-                <span className="rw-check">✓</span> Quest complete: {q.title}
+                <Check size={14} strokeWidth={1.5} className="rw-check" /> Quest complete: {q.title}
               </li>
             ))}
             {r.bests.map((b) => (
               <li key={b.kind} className="rw-item" style={{ animationDelay: next() }}>
-                <span className="rw-check">⚡</span> {b.text}
+                <Zap size={14} strokeWidth={1.5} className="rw-check" /> {b.text}
               </li>
             ))}
           </ul>

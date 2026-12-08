@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Check, Lightbulb, TriangleAlert, X } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { Link, useSearchParams } from 'react-router-dom';
 import remarkGfm from 'remark-gfm';
@@ -51,13 +52,15 @@ function Detail({ id, onClose }: { id: number; onClose: () => void }) {
           </div>
         </div>
         <span className="spacer" />
-        <button className="small-btn" onClick={onClose} aria-label="Close details">✕</button>
+        <button className="small-btn" onClick={onClose} aria-label="Close details">
+          <X size={14} strokeWidth={1.5} />
+        </button>
       </div>
 
       <div className="facts">
         <div><label>Result</label><StatusText a={d} /></div>
         <div><label>Outcome</label>{d.outcomeScore == null ? '—' : `${Math.round(d.outcomeScore * 100)}%`}</div>
-        <div><label>Rating Δ</label><span className={d.ratingDelta == null ? '' : d.ratingDelta >= 0 ? 'up' : 'down'}>{fmtDelta(d.ratingDelta)}</span></div>
+        <div><label>Rating change</label><span className={d.ratingDelta == null ? '' : d.ratingDelta >= 0 ? 'up' : 'down'}>{fmtDelta(d.ratingDelta)}</span></div>
         <div title={d.activeTimeSec == null ? 'Recorded before active-time tracking' : 'Breaks excluded'}><label>Active time</label>{fmtMins(d.activeTimeSec)}</div>
         <div title="From starting the problem to submitting it"><label>Start → finish</label>{fmtMins(d.solveTimeSec)}</div>
         <div><label>Hints</label>{d.hintsUsed}</div>
@@ -109,13 +112,19 @@ function Detail({ id, onClose }: { id: number; onClose: () => void }) {
         <section>
           <h3>Hints & weaknesses</h3>
           {d.hints.map((h) => (
-            <div key={h.level} className="small">💡 Hint level {h.level} at {fmtDateTime(h.givenAt)}</div>
+            <div key={h.level} className="small icon-line">
+              <Lightbulb size={14} strokeWidth={1.5} /> Hint level {h.level} at {fmtDateTime(h.givenAt)}
+            </div>
           ))}
           {d.weaknesses.map((w) => (
-            <div key={w.id} className="small">
-              {w.kind === 'observed' ? '⚠ slipped:' : '✓ handled well:'} {w.description}
-              {w.note && <span> — {w.note}</span>}{' '}
-              <span className="muted">({w.area ? WEAKNESS_AREA_LABELS[w.area] ?? w.area : (w.topic ?? 'general')} · {w.status})</span>
+            <div key={w.id} className="small icon-line">
+              {w.kind === 'observed' ? <TriangleAlert size={14} strokeWidth={1.5} className="t-warn" /> : <Check size={14} strokeWidth={1.5} className="up" />}
+              <span>
+                {w.kind === 'observed' ? 'Slipped: ' : 'Handled well: '}
+                {w.description}
+                {w.note && <span> · {w.note}</span>}{' '}
+                <span className="muted">({w.area ? WEAKNESS_AREA_LABELS[w.area] ?? w.area : (w.topic ?? 'general')} · {w.status})</span>
+              </span>
             </div>
           ))}
         </section>
@@ -222,7 +231,7 @@ export default function History() {
                   <th>Topic</th>
                   <th>Result</th>
                   <th className="num">Score</th>
-                  <th className="num">Rating Δ</th>
+                  <th className="num">Rating change</th>
                   <th className="num">Hints</th>
                   <th className="num">Time</th>
                   <th>Summary</th>

@@ -1,5 +1,6 @@
 import Editor, { type OnMount } from '@monaco-editor/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Play, RotateCcw, Timer as TimerIcon } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { Link, useParams } from 'react-router-dom';
 import remarkGfm from 'remark-gfm';
@@ -48,7 +49,7 @@ function Timer({ attempt, idleGapMin }: { attempt: Attempt | null; idleGapMin: n
         className={`pill ${paused ? 'muted' : 'timer'}`}
         title={`Active time: breaks longer than ${idleGapMin} min don't count. Editing, running tests and talking to the tutor keep it going.`}
       >
-        ⏱ {fmtDuration(sec)}
+        <TimerIcon size={14} strokeWidth={1.5} /> {fmtDuration(sec)}
         {paused && ' · paused'}
       </span>
     );
@@ -374,7 +375,7 @@ export default function ProblemPage() {
             disabled={tutorBusy}
             title="Redo this problem as a review, due or not: the tutor holds you to a higher bar"
           >
-            🔁 Review this problem
+            <RotateCcw size={14} strokeWidth={1.5} /> Review this problem
           </button>
         )}
         <HintPill attempt={attempt} meta={meta} />
@@ -417,7 +418,8 @@ export default function ProblemPage() {
               <span className="spacer" />
               {notice && <span className="notice">{notice}</span>}
               <button className="run" onClick={runActive} disabled={running} title="Ctrl+Enter">
-                {running ? 'Running…' : tab === 'custom' ? '▶ Run custom' : '▶ Run tests'}
+                {!running && <Play size={14} strokeWidth={1.5} />}
+                {running ? 'Running…' : tab === 'custom' ? 'Run custom' : 'Run tests'}
               </button>
             </div>
             <div className="editor">

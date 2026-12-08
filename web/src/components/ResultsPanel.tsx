@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
+import { Check, ChevronRight, Timer, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import type { CaseResult, RunResult } from '../api';
 
-const ICON: Record<CaseResult['status'], string> = { pass: '✓', fail: '✗', timeout: '⏱', error: '!', ran: '▸' };
+const ICON: Record<CaseResult['status'], LucideIcon> = { pass: Check, fail: X, timeout: Timer, error: TriangleAlert, ran: ChevronRight };
 
 const show = (v: unknown) => {
   const s = JSON.stringify(v);
@@ -9,10 +10,13 @@ const show = (v: unknown) => {
 };
 
 function CaseRow({ c, open, onToggle }: { c: CaseResult; open: boolean; onToggle: () => void }) {
+  const Icon = ICON[c.status];
   return (
     <li className={`case ${c.status}`}>
       <button className="case-head" onClick={onToggle}>
-        <span className="case-icon">{ICON[c.status]}</span>
+        <span className="case-icon">
+          <Icon size={14} strokeWidth={1.75} />
+        </span>
         <span className="case-num">{c.index + 1}</span>
         <span className="case-name">{c.name}</span>
         <span className="case-time">

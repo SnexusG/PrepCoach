@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, Minus, X } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   drillApi,
@@ -34,7 +35,7 @@ function Picker({ onStart }: { onStart: (c: Choice) => void }) {
     return (
       <div className="drill-card">
         <h2>Nothing to drill</h2>
-        <p className="muted">You have no active weaknesses. Solve some problems — the tutor logs skill gaps as it sees them.</p>
+        <p className="muted">You have no active weaknesses. Solve some problems and the tutor logs skill gaps as it sees them.</p>
         <Link to="/">← Home</Link>
       </div>
     );
@@ -46,12 +47,12 @@ function Picker({ onStart }: { onStart: (c: Choice) => void }) {
     <div className="drill-pick">
       <h1>Drill</h1>
       <button className="drill-mixed" onClick={() => onStart({ kind: 'mixed', weaknesses: data.weaknesses, ready: m.ready })}>
-        <span className="drill-mixed-title">⚡ Mixed practice</span>
+        <span className="drill-mixed-title">Mixed practice</span>
         <span className="drill-mixed-sub">
           {m.questions} questions across your {m.weaknessCount} focus area{m.weaknessCount === 1 ? '' : 's'} · about {Math.round(m.questions * 0.6)} minutes
         </span>
         <span className="drill-mixed-areas">{areas.join(' · ')}</span>
-        <span className="drill-mixed-go">{m.ready ? 'Start →' : m.generating ? 'Being prepared… start →' : 'Start (takes ~40 s to prepare) →'}</span>
+        <span className="drill-mixed-go">{m.ready ? 'Start' : m.generating ? 'Being prepared… start' : 'Start (takes ~40 s to prepare)'}</span>
         {m.error && <span className="t-warn small">Last preparation failed: {m.error}</span>}
       </button>
 
@@ -219,7 +220,7 @@ function Question({
 
       {answered && (
         <div className={`drill-feedback ${result!.correct ? 'right' : 'wrong'}`}>
-          <b>{result!.correct ? '✓ Correct' : '✗ Not quite'}</b>
+          <b className="icon-line">{result!.correct ? <><Check size={16} strokeWidth={1.5} /> Correct</> : <><X size={16} strokeWidth={1.5} /> Not quite</>}</b>
           {result!.feedback && result!.feedback !== 'Correct.' && <p>{result!.feedback}</p>}
           {(q.type === 'short' || q.type === 'fix') && !result!.correct && q.expected && (
             <pre className="drill-expected">{q.expected}</pre>
@@ -346,11 +347,12 @@ function Runner({ choice, onExit }: { choice: Choice; onExit: () => void }) {
         <ul className="drill-recap">
           {set.questions.map((qq, i) => (
             <li key={i} className={set.answers[i] ? (set.answers[i].correct ? 'right' : 'wrong') : 'skipped'}>
-              {set.answers[i] ? (set.answers[i].correct ? '✓' : '✗') : '–'} {qq.prompt}
+              {set.answers[i] ? set.answers[i].correct ? <Check size={14} strokeWidth={1.5} /> : <X size={14} strokeWidth={1.5} /> : <Minus size={14} strokeWidth={1.5} />}
+              <span>{qq.prompt}</span>
             </li>
           ))}
         </ul>
-        <p className="muted small">Drills are practice: they don't change a weakness's status — clean work on real problems does.</p>
+        <p className="muted small">Drills are practice: they don't change a weakness's status. Clean work on real problems does.</p>
         <div className="drill-actions">
           <button className="cta" onClick={onExit}>
             Drill again

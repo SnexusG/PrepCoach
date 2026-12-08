@@ -1,15 +1,18 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { Mic, Settings as SettingsIcon, Volume2, VolumeX } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useNavigate } from 'react-router-dom';
 import { englishVoices } from '../tutor/speech';
 import { useTutor, type TranscriptEntry } from '../tutor/TutorContext';
 
+const ICON = { size: 14, strokeWidth: 1.5 } as const;
+
 const ACTIONS: { label: string; cmd: string; title: string; href?: string }[] = [
   { label: 'Start session', cmd: '/prep-start', title: 'Status, then a warm-up drill or the first problem' },
   { label: 'Next problem', cmd: '/next', title: 'Serve the next problem' },
   { label: 'Review', cmd: '/next review', title: 'Review mode: serve the oldest due review' },
-  { label: 'Hint', cmd: '/hint', title: 'Tiered hint — cost is announced first' },
+  { label: 'Hint', cmd: '/hint', title: 'Tiered hint: the cost is announced first' },
   { label: 'Submit', cmd: '/submit', title: 'Interviewer review and record the attempt' },
   { label: 'Drill', cmd: '/drill', href: '/drill', title: 'Open the drill page: quick questions on one of your weaknesses' },
   { label: 'End', cmd: '/end', title: 'Wrap up with takeaways' },
@@ -267,7 +270,7 @@ export default function TutorPanel() {
           title={t.settings.voiceOut ? 'Mute the tutor (replies stay in the chat)' : 'Unmute the tutor'}
           aria-pressed={!t.settings.voiceOut}
         >
-          {t.settings.voiceOut ? '🔊 Mute' : '🔇 Unmute'}
+          {t.settings.voiceOut ? <><Volume2 {...ICON} /> Mute</> : <><VolumeX {...ICON} /> Unmute</>}
         </button>
         {busy && <button className="small-btn" onClick={t.interrupt} title="Stop the tutor's current reply">Interrupt</button>}
         {t.listening && (
@@ -279,14 +282,17 @@ export default function TutorPanel() {
             {collapsed ? 'Show chat' : 'Hide chat'}
           </button>
         )}
-        <button className="small-btn" onClick={() => setShowSettings((s) => !s)} title="Voice settings">⚙</button>
+        <button className="small-btn" onClick={() => setShowSettings((s) => !s)} title="Voice settings" aria-label="Voice settings">
+          <SettingsIcon {...ICON} />
+        </button>
         <button
           className={`mic ${t.listening ? 'on' : ''}`}
           onClick={t.toggleMic}
           disabled={!t.recognitionSupported}
           title={t.recognitionSupported ? 'Hands-free: pause to send, talk over the tutor to interrupt' : 'Needs the local Whisper helper (npx prep stt-setup) or Chrome/Edge'}
         >
-          {t.listening ? `🎙 Listening${t.sttInUse === 'whisper' ? ' (Whisper)' : ''} — click to mute` : '🎙 Start talking'}
+          <Mic {...ICON} />
+          {t.listening ? `Listening${t.sttInUse === 'whisper' ? ' (Whisper)' : ''} · click to mute` : 'Start talking'}
         </button>
       </div>
 
@@ -297,10 +303,10 @@ export default function TutorPanel() {
       <div className={`t-scope ${t.scope ? 'problem' : ''}`} title="The chat shows the current problem's conversation">
         {t.scope ? (
           <>
-            📌 Chat for <b>{t.scopeTitle ?? t.scope}</b>
+            Chat for <b>{t.scopeTitle ?? t.scope}</b>
           </>
         ) : (
-          <>💬 Session chat — no problem started yet</>
+          <>Session chat · no problem started yet</>
         )}
         {!collapsed && earlierCount > 0 && (
           <button className="link-btn" onClick={() => setShowEarlier((v) => !v)}>
@@ -316,7 +322,7 @@ export default function TutorPanel() {
         {t.entries.length === 0 && (
           <div className="t-empty">
             Click <b>Start talking</b> and say “let’s start a session”, or use the buttons below.
-            {!t.recognitionSupported && <div>Voice input needs the local Whisper helper (`npx prep stt-setup`) or Chrome/Edge — you can still type.</div>}
+            {!t.recognitionSupported && <div>Voice input needs the local Whisper helper (`npx prep stt-setup`) or Chrome/Edge. You can still type.</div>}
           </div>
         )}
         {t.entries.length > 0 && visible.length === 0 && <div className="t-empty">No messages for this problem yet.</div>}
@@ -371,7 +377,7 @@ export default function TutorPanel() {
           submitDraft();
         }}
       >
-        <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="…or type to the tutor" />
+        <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type to the tutor" />
         <button type="submit" disabled={!draft.trim()}>Send</button>
       </form>
     </div>
