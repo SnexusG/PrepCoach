@@ -1,12 +1,16 @@
 {
   "verified": {
-    "at": "2026-12-08T12:38:56.975Z",
-    "mutants": 3,
-    "suiteHash": "fefa71a8dd6cb3e4bd2b3df3129c72f7cbf661af",
+    "at": "2026-12-08T14:25:08.364Z",
+    "mutants": 2,
+    "suiteHash": "3f4f4b02684c878b0733ae6cb4c5ae6c2ca49d1a",
     "refSlowestCase": {
-      "index": 13,
-      "name": "max checkerboard",
-      "ms": 33.95
+      "index": 12,
+      "name": "max all land",
+      "ms": 10.68
+    },
+    "stress": {
+      "cases": 200,
+      "seed": 1
     }
   }
 }

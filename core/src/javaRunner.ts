@@ -7,8 +7,9 @@ import { paths } from './config';
 
 const run = promisify(execFile);
 
-/** `ran` = a custom case with no expected value: executed, not graded. */
-export type CaseStatus = 'pass' | 'fail' | 'timeout' | 'error' | 'ran';
+/** `ran` = a custom case with no expected value: executed, not graded. `invalid` = the input breaks the problem's
+ * constraints (only with `validate`). */
+export type CaseStatus = 'pass' | 'fail' | 'timeout' | 'error' | 'ran' | 'invalid';
 
 export interface CaseResult {
   index: number;
@@ -19,6 +20,8 @@ export interface CaseResult {
   expected: unknown;
   actual?: unknown;
   error?: string;
+  /** A hidden case: only its verdict is shown (no name, input, expected or output). */
+  hidden?: boolean;
 }
 
 export interface RunResult {
@@ -46,9 +49,36 @@ export interface RunOptions {
   harnessDir?: string;
   /** Run these cases instead of the ones in tests.json (same spec: method, compare mode, design flag). */
   cases?: unknown[];
+  /** Check every input with the problem's Validator.java first (a failing one gets status `invalid`). */
+  validate?: boolean;
 }
 
+/** Heap limit for the solution's JVM: the memory limit of a test run. */
+export const HEAP_MB = 256;
+
 const MAX_STDOUT = 4000;
+
+let jdk: Promise<number> | null = null;
+/** The JDK's feature version (17, 21…), read once from `java -version`; 0 if unknown. */
+function jdkVersion(): Promise<number> {
+  return (jdk ??= run(javaBin('java'), ['-version']).then(
+    ({ stdout, stderr }) => Number(/version "(?:1\.)?(\d+)/.exec(stdout + stderr)?.[1] ?? 0),
+    () => 0,
+  ));
+}
+
+/** The harness's sandbox (a Security Manager) must be allowed on the command line on Java 18–23; 17 allows it. */
+const sandboxFlags = (v: number) => (v >= 18 && v <= 23 ? ['-Djava.security.manager=allow'] : []);
+
+/** What Java prints when the harness installs its sandbox: not the solution's output. */
+const SANDBOX_WARNING =
+  /^WARNING: (A terminally deprecated method in java\.lang\.System|System::setSecurityManager|Please consider reporting this to the maintainers of PrepRunner).*\r?\n/gm;
+
+/** A hidden case shows only its verdict, like a judge: no name, input, expected or output. Errors keep their message. */
+function redact(c: CaseResult): CaseResult {
+  const keepError = (c.status === 'timeout' || c.status === 'error') && c.error;
+  return { index: c.index, name: 'hidden case', status: c.status, timeMs: c.timeMs, input: null, expected: null, hidden: true, ...(keepError ? { error: c.error } : {}) };
+}
 
 function javaBin(name: 'java' | 'javac'): string {
   const home = process.env.JAVA_HOME;
@@ -152,23 +182,27 @@ export async function runJavaTests(problemDir: string, opts: RunOptions = {}): P
     if (opts.cases) fs.writeFileSync(runTests, JSON.stringify(tests));
     const resultsFile = path.join(work, 'results.json');
     const caseLimits = (tests.cases as { timeoutMs?: unknown }[]).map((c) => (typeof c.timeoutMs === 'number' ? c.timeoutMs : timeoutMs));
-    const processTimeout = caseLimits.reduce((s, t) => s + t + 500, 0) + 15000;
+    // a case's CPU-time limit is backed by a wall-clock cap of 3x + 1 s (code that blocks instead of computing)
+    const processTimeout = caseLimits.reduce((s, t) => s + 3 * t + 1500, 0) + 15000;
+    const jvm = [`-Xmx${HEAP_MB}m`, '-XX:+UseSerialGC', ...sandboxFlags(await jdkVersion()), '-Dfile.encoding=UTF-8'];
     let stdout = '';
     try {
-      const r = await run(javaBin('java'), ['-Dfile.encoding=UTF-8', '-cp', buildDir, 'PrepRunner', runTests, resultsFile, String(timeoutMs)], {
-        timeout: processTimeout,
-        maxBuffer: 16 * 1024 * 1024,
-      });
-      stdout = r.stdout + (r.stderr ? `\n[stderr]\n${r.stderr}` : '');
+      const args = [...jvm, '-cp', buildDir, 'PrepRunner', runTests, resultsFile, String(timeoutMs), ...(opts.validate ? ['--validate'] : [])];
+      const r = await run(javaBin('java'), args, { timeout: processTimeout, maxBuffer: 16 * 1024 * 1024 });
+      const stderr = r.stderr.replace(SANDBOX_WARNING, '');
+      stdout = r.stdout + (stderr ? `\n[stderr]\n${stderr}` : '');
     } catch (e: any) {
       stdout = String(e.stdout ?? '');
       if (!fs.existsSync(resultsFile)) {
-        const why = e.killed ? `Test process killed after ${processTimeout} ms` : String(e.stderr || e.message);
+        const why = e.killed ? `Test process killed after ${processTimeout} ms` : String(e.stderr ?? '').replace(SANDBOX_WARNING, '') || String(e.message);
         return { ...emptyResult(start, usedReference, ''), compiled: true, compileError: undefined, stdout: `${why}\n${stdout}`.slice(0, MAX_STDOUT), total: tests.cases.length };
       }
     }
 
     const parsed = JSON.parse(fs.readFileSync(resultsFile, 'utf8')) as { passed: number; total: number; cases: CaseResult[] };
+    // hidden cases stay hidden in the user's runs (and so from the tutor); a reference run shows everything
+    const specCases = tests.cases as { hidden?: unknown }[];
+    if (!usedReference) parsed.cases = parsed.cases.map((c) => (specCases[c.index]?.hidden === true ? redact(c) : c));
     const firstFailure = parsed.cases.find((c) => c.status !== 'pass' && c.status !== 'ran') ?? null;
     return {
       ranAt: new Date().toISOString(),
@@ -209,10 +243,12 @@ export function formatRunResult(r: RunResult): string[] {
   }
   const f = r.firstFailure;
   if (f) {
-    L.push('', `First failing case: #${f.index + 1} ${f.name}`);
-    L.push(`  input:    ${short(f.input)}`);
-    L.push(`  expected: ${short(f.expected)}`);
-    if (f.status === 'fail') L.push(`  actual:   ${short(f.actual)}`);
+    L.push('', `First failing case: #${f.index + 1} ${f.name}${f.hidden ? ` (${f.status}: its input and expected output are not shown)` : ''}`);
+    if (!f.hidden) {
+      L.push(`  input:    ${short(f.input)}`);
+      L.push(`  expected: ${short(f.expected)}`);
+      if (f.status === 'fail') L.push(`  actual:   ${short(f.actual)}`);
+    }
     if (f.error) L.push(`  ${f.status === 'fail' ? 'note' : 'error'}:    ${f.error}`);
   }
   if (r.stdout.trim()) L.push('', 'stdout:', r.stdout.trim());

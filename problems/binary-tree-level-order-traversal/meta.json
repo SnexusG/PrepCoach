@@ -1,12 +1,16 @@
 {
   "verified": {
-    "at": "2026-12-08T12:37:18.142Z",
-    "mutants": 3,
-    "suiteHash": "32a3237b55d04059661d88fe4eaabdbdaf5de757",
+    "at": "2026-12-08T14:23:30.840Z",
+    "mutants": 2,
+    "suiteHash": "b9c57e16d7fc3e20a4b4faa4d6071cd272875467",
     "refSlowestCase": {
       "index": 11,
       "name": "max right chain",
-      "ms": 0.6
+      "ms": 0.66
+    },
+    "stress": {
+      "cases": 200,
+      "seed": 1
     }
   }
 }

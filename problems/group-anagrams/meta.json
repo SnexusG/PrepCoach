@@ -1,13 +1,17 @@
 {
   "secondaryTopics": [],
   "verified": {
-    "at": "2026-12-08T12:38:17.722Z",
-    "mutants": 3,
-    "suiteHash": "2736967e5d9f04f4876a6a7137523d9a0a37ec44",
+    "at": "2026-12-08T14:24:10.602Z",
+    "mutants": 2,
+    "suiteHash": "91a43ccbc0f553c0d21f92172125785f3caac743",
     "refSlowestCase": {
       "index": 12,
       "name": "many strings (10^4, few groups)",
-      "ms": 5.21
+      "ms": 4.8
+    },
+    "stress": {
+      "cases": 200,
+      "seed": 1
     }
   }
 }

@@ -3,13 +3,17 @@
     "Greedy"
   ],
   "verified": {
-    "at": "2026-12-08T12:38:04.857Z",
+    "at": "2026-12-08T14:23:53.331Z",
     "mutants": 3,
-    "suiteHash": "aa781d609ba95b23d2f51739be9fb2ecec502171",
+    "suiteHash": "a340b6c70b1eade20d91d28613cc040fedf2658b",
     "refSlowestCase": {
       "index": 13,
       "name": "max size",
-      "ms": 3.6
+      "ms": 4.55
+    },
+    "stress": {
+      "cases": 200,
+      "seed": 1
     }
   }
 }

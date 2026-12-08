@@ -155,7 +155,7 @@ server/    Express API, voice-tutor bridge (headless Claude Code), drill writer/
            stt/ = the Whisper speech-recognition helper (Python)
 web/       Vite + React app (home, drill, dashboard, problem page, history, voice)
 harness/   Java test harness (per-test timeout, ListNode/TreeNode/design problems)
-problems/  one folder per problem: Problem.md, Solution.java, tests.json, notes.md, meta.json (tags)
+problems/  one folder per problem: Problem.md, Solution.java, tests.json, Validator.java, Generator.java, notes.md, meta.json
 scripts/   fetch-neetcode.mjs rebuilds data/sheets/ from NeetCode's public data
 data/      sheets (catalogs). Generated and ignored by git: prep.db, backups/, models/, tutor/, stt/
 .claude/   slash commands; CLAUDE.md holds the tutor instructions

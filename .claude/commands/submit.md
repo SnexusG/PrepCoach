@@ -8,7 +8,7 @@ Review and record the user's solution. Arguments: `$ARGUMENTS`
 1. **Gather facts.** Identify the slug (arguments, or the open attempt in `npx prep context`).
    Read `problems/<slug>/Solution.java` and run `npx prep run-tests <slug>` yourself (this stores the fresh
    result on the attempt). Never rely on memory of earlier runs. If it says the tests are NOT verified or STALE,
-   prove them first (`docs/problem-generation.md` step 6), then run the user's tests again. When it prints the
+   prove them first (`docs/problem-generation.md` step 7), then run the user's tests again. When it prints the
    slowest-case comparison with the reference, a large gap (≈10× or more) is evidence for a worse time tier:
    confirm it in their code before scoring `timeOptimality`, never score on timing alone.
 2. **Review like an interviewer** — concise, grounded in the actual code and test output. Start by **revealing the

@@ -34,6 +34,8 @@ export interface CaseResult {
   expected: unknown;
   actual?: unknown;
   error?: string;
+  /** Hidden case: only its verdict is shown. */
+  hidden?: boolean;
 }
 
 export interface RunResult {

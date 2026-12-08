@@ -3,13 +3,17 @@
     "Binary Search"
   ],
   "verified": {
-    "at": "2026-12-08T12:41:20.975Z",
+    "at": "2026-12-08T14:26:40.588Z",
     "mutants": 3,
-    "suiteHash": "17666d6e63885e024cd13d7821a1d1df6180bd00",
+    "suiteHash": "a04cc223f9ee696526eb0ab7cc7e674ddbaa23da",
     "refSlowestCase": {
       "index": 12,
       "name": "max size middle pair",
-      "ms": 0.81
+      "ms": 0.95
+    },
+    "stress": {
+      "cases": 200,
+      "seed": 1
     }
   }
 }

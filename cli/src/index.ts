@@ -42,6 +42,7 @@ import {
   runProblemTests,
   formatRunResult,
   verifyTests,
+  generateCases,
   addTestCase,
   testsStatus,
   compareToReference,
@@ -320,9 +321,10 @@ program
 
 /** One line on whether a problem's tests were proven by `verify-tests`. */
 function testsLine(st: TestsStatus): string {
-  if (st.state === 'verified') return `Tests: verified ${st.verified.at.slice(0, 10)} (reference passes, ${st.verified.mutants} mutants caught)`;
+  if (st.state === 'verified')
+    return `Tests: verified ${st.verified.at.slice(0, 10)} (valid inputs, reference passes and matches a brute force on ${st.verified.stress?.cases ?? 0} generated inputs, ${st.verified.mutants} mutants caught)`;
   if (st.state === 'stale') return 'Tests: verification STALE (tests.json, a helper class or the harness changed): run `prep verify-tests` again';
-  return 'Tests: NOT verified: a pass is not proof yet; run `prep verify-tests` (docs/problem-generation.md step 6)';
+  return 'Tests: NOT verified: a pass is not proof yet; run `prep verify-tests` (docs/problem-generation.md step 7)';
 }
 
 // ---------------- add-case ----------------
@@ -331,6 +333,7 @@ program
   .description('append a test case to tests.json without reading it (makes the verification stale: verify again)')
   .requiredOption('--name <name>', 'case name')
   .requiredOption('--case <json>', '{"input":[...],"expected":...} or, for design problems, {"ops":[...],"args":[...],"expected":[...]}')
+  .option('--hidden', 'hide the case from the user: results show only its verdict')
   .action((slug, o) => {
     let c: Record<string, unknown>;
     try {
@@ -338,29 +341,63 @@ program
     } catch (e) {
       throw new Error(`--case is not valid JSON: ${(e as Error).message}`);
     }
-    const n = addTestCase(slug, { name: o.name, ...c });
+    const n = addTestCase(slug, { name: o.name, ...c, ...(o.hidden ? { hidden: true } : {}) });
     out({ slug, cases: n }, () => `Added case #${n} "${o.name}" to problems/${slug}/tests.json. Run the tests, then verify them again (prep verify-tests).`);
+  });
+
+// ---------------- gen-cases ----------------
+program
+  .command('gen-cases <slug>')
+  .description("add generated cases: inputs from the problem's Generator.java (seeded, checked by Validator.java), expected values from a private reference")
+  .requiredOption('--ref <file>', 'private reference solution (outside the repo)')
+  .requiredOption('--n <size>', 'size passed to the generator, e.g. the max constraint', Number)
+  .requiredOption('--name <name>', 'case name (numbered when --count > 1)')
+  .option('--count <k>', 'how many cases (seeds seed..seed+k-1)', Number, 1)
+  .option('--seed <s>', 'first seed', Number, 1)
+  .option('--hidden', 'hide the cases from the user: results show only their verdict')
+  .action(async (slug, o) => {
+    const n = await generateCases(cfg, slug, { reference: o.ref, n: o.n, count: o.count, seed: o.seed, name: o.name, hidden: !!o.hidden });
+    out({ slug, cases: n }, () => `Added ${o.count} generated case(s) to problems/${slug}/tests.json (now ${n}). Verify the tests again (prep verify-tests).`);
   });
 
 // ---------------- verify-tests ----------------
 program
   .command('verify-tests <slug>')
-  .description(`prove the tests: the reference must pass and each of ${MIN_MUTANTS}+ mutants (buggy versions) must fail; records it in meta.json`)
+  .description(`prove the tests: valid inputs (Validator.java), the reference passes and matches a brute force on generated inputs (Generator.java), each of ${MIN_MUTANTS}+ mutants fails; records it in meta.json`)
   .requiredOption('--ref <file>', 'private reference solution (outside the repo)')
+  .requiredOption('--brute <file>', 'private brute-force solution: obviously correct, fast enough for inputs of size 0-12')
   .requiredOption('--mutant <file...>', 'plausible buggy versions of the reference, each must fail at least one case')
+  .option('--seed <n>', 'first generator seed for the stress test', Number, 1)
   .action(async (slug, o) => {
-    const r = await verifyTests(db(), cfg, slug, { reference: o.ref, mutants: o.mutant });
+    const r = await verifyTests(db(), cfg, slug, { reference: o.ref, brute: o.brute, mutants: o.mutant, seed: o.seed });
+    const invalid = r.reference.cases.filter((c) => c.status === 'invalid');
+    const sp = r.stress.problem;
     out(r, () => [
+      invalid.length
+        ? `Validator: ${invalid.length} case(s) break the constraints, e.g. #${invalid[0].index + 1} ${invalid[0].name}: ${invalid[0].error}`
+        : `Validator: all ${r.reference.total} cases respect the constraints`,
       `Reference: ${r.reference.compiled ? `${r.reference.passed}/${r.reference.total} passed` : 'COMPILE ERROR'}${r.reference.allPassed ? '' : ' (must pass every case)'}`,
-      ...(r.reference.allPassed ? [] : formatRunResult(r.reference).slice(1)),
+      ...(r.reference.allPassed || invalid.length ? [] : formatRunResult(r.reference).slice(1)),
+      !sp
+        ? `Stress: reference and brute force agree on ${r.stress.cases} generated inputs (seeds ${r.stress.seed}..${r.stress.seed + r.stress.cases - 1})`
+        : sp.compileError
+          ? `Stress: ${sp.by} does not compile:\n${sp.compileError}`
+          : `Stress: FAILED on ${sp.case?.name} (${sp.by} ${sp.case?.status})\n  input:       ${JSON.stringify(sp.case?.input)}\n` +
+            (sp.by === 'brute force'
+              ? `  reference:   ${JSON.stringify(sp.case?.expected)}\n  brute force: ${JSON.stringify(sp.case?.actual)}`
+              : '') +
+            (sp.case?.error ? `\n  ${sp.case.error}` : ''),
       ...r.mutants.map(
         (m) =>
           `  ${m.killedBy ? '✓ caught' : m.compiled ? '✗ SURVIVED' : '✗ does not compile'}  ${path.basename(m.file)}` +
-          (m.killedBy ? ` by #${m.killedBy.index + 1} ${m.killedBy.name} (${m.killedBy.status})` : ''),
+          (m.killedBy ? ` by #${m.killedBy.index + 1} ${m.killedBy.name} (${m.killedBy.status})` : '') +
+          (m.stressCatch
+            ? `: a generated input catches it, add it as a case: --case '${JSON.stringify({ input: m.stressCatch.input, expected: m.stressCatch.expected })}'`
+            : ''),
       ),
       r.ok
         ? `VERIFIED: recorded in problems/${slug}/meta.json`
-        : 'NOT verified: fix the reference, or add a case that catches each surviving mutant (if no case can, the checker is at fault: report a harness bug)',
+        : 'NOT verified: fix what failed above (a surviving mutant needs a case that catches it; if no case can, the checker is at fault: report a harness bug)',
     ]);
     if (!r.ok) process.exitCode = 2;
   });

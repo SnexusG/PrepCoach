@@ -215,18 +215,96 @@ describe.skipIf(!hasJava)('Java harness', () => {
     expect(r.allPassed).toBe(true);
   }, 30000);
 
-  it('honours a per-case timeoutMs', async () => {
+  it('honours a per-case timeoutMs, counting CPU time (a sleeping solution is not slow)', async () => {
     const r = await runJavaTests(
-      fixture(`class Solution { public int nap(int ms) throws Exception { Thread.sleep(ms); return ms; } }`, {
-        method: 'nap',
-        cases: [
-          { name: 'tight', input: [400], expected: 400, timeoutMs: 100 },
-          { name: 'default', input: [400], expected: 400 },
-        ],
-      }),
+      fixture(
+        `class Solution { public int work(int ms, boolean sleep) throws Exception {
+           if (sleep) Thread.sleep(ms); else { long end = System.nanoTime() + ms * 1_000_000L; while (System.nanoTime() < end) {} }
+           return ms; } }`,
+        {
+          method: 'work',
+          cases: [
+            { name: 'tight', input: [400, false], expected: 400, timeoutMs: 100 },
+            { name: 'sleeping', input: [400, true], expected: 400, timeoutMs: 100 },
+            { name: 'default', input: [400, false], expected: 400 },
+          ],
+        },
+      ),
       { timeoutMs: 2000 },
     );
-    expect(r.cases.map((c) => c.status)).toEqual(['timeout', 'pass']);
+    expect(r.cases.map((c) => c.status)).toEqual(['timeout', 'pass', 'pass']);
+  }, 30000);
+
+  it('starts every case with fresh static fields', async () => {
+    const r = await runJavaTests(
+      fixture(`class Solution { static int calls; static class Inner { static int n; } public int count() { Inner.n++; return ++calls * 10 + Inner.n; } }`, {
+        method: 'count',
+        cases: [
+          { input: [], expected: 11 },
+          { input: [], expected: 11 },
+        ],
+      }),
+    );
+    expect(r.cases.map((c) => c.status)).toEqual(['pass', 'pass']);
+  }, 30000);
+
+  it('sandboxes the solution (no exit, no file writes) and caps its heap', async () => {
+    const dir = fixture('', {});
+    const probe = path.join(dir, 'probe.txt').replace(/\\/g, '/');
+    fs.writeFileSync(
+      path.join(dir, 'Solution.java'),
+      `class Solution { public int act(int k) throws Exception {
+         if (k == 0) System.exit(3);
+         if (k == 1) java.nio.file.Files.writeString(java.nio.file.Path.of("${probe}"), "x");
+         if (k == 2) { long[][] a = new long[100][]; for (int i = 0; i < 100; i++) a[i] = new long[1 << 20]; return a.length; }
+         return k; } }`,
+    );
+    fs.writeFileSync(path.join(dir, 'tests.json'), JSON.stringify({ method: 'act', cases: [0, 1, 2, 3].map((k) => ({ input: [k], expected: k })) }));
+    const r = await runJavaTests(dir);
+    expect(r.cases.map((c) => c.status)).toEqual(['error', 'error', 'error', 'pass']);
+    expect(r.cases[0].error).toMatch(/sandbox.*exitVM/);
+    expect(r.cases[1].error).toMatch(/sandbox.*write/);
+    expect(r.cases[2].error).toMatch(/OutOfMemoryError.*memory limit/);
+    expect(fs.existsSync(probe)).toBe(false);
+    expect(r.stdout).not.toMatch(/setSecurityManager/);
+  }, 30000);
+
+  it('shows a hidden case only as a verdict, except to a reference run', async () => {
+    const dir = fixture(`class Solution { public int twice(int x) { return x * 2; } }`, {
+      method: 'twice',
+      cases: [
+        { name: 'shown', input: [1], expected: 2 },
+        { name: 'secret edge', input: [-3], expected: 0, hidden: true },
+      ],
+    });
+    const mine = await runJavaTests(dir);
+    expect(mine.firstFailure).toMatchObject({ index: 1, name: 'hidden case', status: 'fail', input: null, expected: null, hidden: true });
+    expect(mine.firstFailure).not.toHaveProperty('actual');
+    const ref = fixture(`class Solution { public int twice(int x) { return x * 2; } }`, {});
+    const r = await runJavaTests(dir, { solutionFile: path.join(ref, 'Solution.java') });
+    expect(r.firstFailure).toMatchObject({ name: 'secret edge', input: [-3], actual: -6 });
+  }, 30000);
+
+  it('generates inputs from Generator.java and checks inputs with Validator.java', async () => {
+    const dir = fixture(
+      `class Solution { public int sum(int[] a) { int s = 0; for (int x : a) s += x; return s; } }`,
+      { method: 'sum', cases: [] },
+      {
+        'Generator.java': `import java.util.*; class Generator { public static Object generate(Random rnd, int n) {
+           int[] a = new int[Math.max(1, n)]; for (int i = 0; i < a.length; i++) a[i] = rnd.nextInt(10); return new Object[] {a}; } }`,
+        'Validator.java': `class Validator { public static String validate(int[] a) { return a.length == 0 ? "a must not be empty" : null; } }`,
+      },
+    );
+    const cases = [
+      { name: 'gen', gen: { seed: 7, n: 5 } },
+      { name: 'gen again', gen: { seed: 7, n: 5 } },
+      { name: 'empty', input: [[]], expected: 0 },
+    ];
+    const r = await runJavaTests(dir, { cases, validate: true });
+    expect(r.cases.map((c) => c.status)).toEqual(['ran', 'ran', 'invalid']);
+    expect((r.cases[0].input as number[][])[0]).toHaveLength(5);
+    expect(r.cases[1].input).toEqual(r.cases[0].input); // same seed, same input
+    expect(r.cases[2].error).toMatch(/constraints: a must not be empty/);
   }, 30000);
 
   it('swaps a design class (not Solution.java) for a reference file', async () => {

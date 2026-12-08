@@ -201,6 +201,8 @@ pre.err.block { padding: 12px; }
 .case-body { padding: 8px 12px 12px 64px; background: var(--bg); border-bottom: 1px solid var(--border); }
 .case-body label { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
 .case-body pre { margin: 0; white-space: pre-wrap; word-break: break-all; font-size: 12px; max-height: 160px; overflow: auto; }
+.case-lock { margin-right: 6px; vertical-align: -1px; color: var(--muted); }
+.case-hidden { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
 .stdout { padding: 8px 12px; }
 .stdout summary { cursor: pointer; color: var(--muted); }
 .stdout pre { white-space: pre-wrap; font-size: 12px; }

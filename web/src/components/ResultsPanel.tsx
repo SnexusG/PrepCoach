@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronRight, Timer, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { Check, ChevronRight, Lock, Timer, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import type { CaseResult, RunResult } from '../api';
 
 const ICON: Record<CaseResult['status'], LucideIcon> = { pass: Check, fail: X, timeout: Timer, error: TriangleAlert, ran: ChevronRight };
@@ -18,12 +18,21 @@ function CaseRow({ c, open, onToggle }: { c: CaseResult; open: boolean; onToggle
           <Icon size={14} strokeWidth={1.75} />
         </span>
         <span className="case-num">{c.index + 1}</span>
-        <span className="case-name">{c.name}</span>
+        <span className="case-name">
+          {c.hidden && <Lock className="case-lock" size={12} strokeWidth={1.75} aria-label="hidden" />}
+          {c.hidden ? 'Hidden test' : c.name}
+        </span>
         <span className="case-time">
           {c.status === 'timeout' ? 'timeout' : c.status === 'error' ? 'error' : `${c.timeMs} ms`}
         </span>
       </button>
-      {open && (
+      {open && c.hidden && (
+        <div className="case-body">
+          <p className="case-hidden">A hidden test: its input and expected output aren't shown, as in a real judge.</p>
+          {c.error && <div><label>error</label><pre className="err">{c.error}</pre></div>}
+        </div>
+      )}
+      {open && !c.hidden && (
         <div className="case-body">
           <div><label>input</label><pre>{show(c.input)}</pre></div>
           {c.status !== 'ran' && <div><label>expected</label><pre>{show(c.expected)}</pre></div>}

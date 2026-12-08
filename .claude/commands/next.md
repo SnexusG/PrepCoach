@@ -19,9 +19,10 @@ Serve the next problem. User arguments: `$ARGUMENTS`
      your own.
    - If it warns about an open attempt, ask the user to finish it or `/abandon` it first, and stop.
 2. **Generate if needed.** If the files are "NOT generated yet", follow `docs/problem-generation.md` exactly
-   (scaffold → tag secondary topics → own-words `Problem.md` → stub `Solution.java` → `tests.json` with edge
-   cases → prove them with `prep verify-tests` (a private reference plus 2–3 mutants, outside the repo) → delete
-   them). If the files exist but `prep start` says the tests are NOT verified or STALE, do step 6 of that doc
+   (scaffold → tag secondary topics → own-words `Problem.md` → stub `Solution.java` → `Validator.java` and
+   `Generator.java` → `tests.json` with hidden edge cases and generated max cases → prove them with
+   `prep verify-tests` (a private reference, brute force and 2–3 mutants, outside the repo) → delete them). If the
+   files exist but `prep start` says the tests are NOT verified or STALE, do step 7 of that doc
    before presenting. Do this quietly; don't show tests, reference code or hints.
 3. **Start.** Run `npx prep start <slug>`, adding `--review` for any review (it starts the timer). For a review, also
    read `problems/<slug>/notes.md` and `npx prep problem <slug>` silently: what went wrong last time is what you test. Note the

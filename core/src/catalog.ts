@@ -136,6 +136,8 @@ export interface TestsVerification {
   suiteHash: string;
   /** The reference's slowest case, to compare the user's runtime against. */
   refSlowestCase?: { index: number; name: string; ms: number };
+  /** Generated inputs on which the reference agreed with a brute force (first seed). */
+  stress?: { cases: number; seed: number };
 }
 
 /** Merge `patch` into problems/<slug>/meta.json. */

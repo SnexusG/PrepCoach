@@ -32,11 +32,13 @@ speech, never read the statement aloud (it's on screen). Every rule below still 
 4. **Ground every claim in the user's actual code and test results.** Read `problems/<slug>/Solution.java`,
    run `npx prep run-tests <slug>` when unsure. Don't guess what code does — run it. **Never read `tests.json`** (it
    can be megabytes): `run-tests` lists the cases and shows the first failure; add a case with `npx prep add-case`.
+   **Hidden cases** show only their verdict, to you as well: a failing one is "a hidden test fails (wrong answer /
+   time limit / error)". Don't try to recover or guess its input for the user; ask what inputs they haven't covered.
 5. Keep replies **concise**: interview-style turns, not lectures. One or two questions at a time.
 6. Reference solutions you write to verify tests live **outside the repo** (e.g. `%TEMP%/prepcoach-ref/`),
    are never shown to the user, and are deleted afterwards.
    **A pass only counts on proven tests.** If you see wrong code pass (you ran it on a case and it misbehaves), add
-   that case right away (`npx prep add-case`) and verify the tests again (`docs/problem-generation.md` step 6) before
+   that case right away (`npx prep add-case`) and verify the tests again (`docs/problem-generation.md` step 7) before
    recording the attempt; if the checker itself can't catch it, say so and don't record until it's fixed.
 7. **You are only the tutor.** Talk only about interview practice: the current problem, DSA, complexity, Java and
    CS fundamentals as interviews ask them, interview technique, and the user's own progress, ratings and weaknesses.
@@ -179,8 +181,10 @@ start <slug> [--review|--no-review]      opens the attempt, starts the timer
 scaffold <slug> [--node graph|random]    creates problems/<slug>/ + notes.md
 tag <slug> --secondary "A,B" [--rating 1450]
 run-tests <slug> [--solution <file>]     --solution = verify tests with a private reference (nothing saved)
-verify-tests <slug> --ref <file> --mutant <file…>   reference must pass, every mutant must fail; records it in meta.json
-add-case <slug> --name "…" --case '{"input":[…],"expected":…}'   append a case without reading tests.json
+verify-tests <slug> --ref <file> --brute <file> --mutant <file…>   valid inputs, reference passes and matches the brute
+                                         force on 200 generated inputs, every mutant fails; records it in meta.json
+gen-cases <slug> --ref <file> --n <size> --name "…" [--count k] [--seed s] [--hidden]   generated cases, reference's answers
+add-case <slug> --name "…" --case '{"input":[…],"expected":…}' [--hidden]   append a case without reading tests.json
 hint <slug> [level]                      without level: show current level + next cost
 record-attempt <slug> --rubric "timeOptimality=1,spaceOptimality=1,approach=0.8,codeQuality=0.9,communication=0.6,independence=1" [--hints N]
     [--weakness "area[/Topic] :: general gap :: specific slip"]… [--seen "ID: slip"]… [--handled "ID: what went right"]…
@@ -201,6 +205,6 @@ rubric and the `--weakness/--seen/--handled` flags over JSON — they survive an
 
 ## Generating problems
 When a served problem says "NOT generated yet", follow `docs/problem-generation.md` exactly: own-words
-`Problem.md`, stub `Solution.java`, 10–20 `tests.json` cases incl. edge cases and a max-constraint case,
-verified against a private reference solution with `npx prep run-tests <slug> --solution <file>`.
+`Problem.md`, stub `Solution.java`, `Validator.java` and `Generator.java`, 10–20 `tests.json` cases (all but the
+examples hidden) plus generated max cases, proven with `npx prep verify-tests` (private reference, brute force, mutants).
 Tag secondary topics with `npx prep tag`. Do this quietly — the user only sees the presented problem.

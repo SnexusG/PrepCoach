@@ -3,13 +3,17 @@
     "Arrays & Hashing"
   ],
   "verified": {
-    "at": "2026-12-08T12:40:11.836Z",
-    "mutants": 3,
-    "suiteHash": "6db3d31a5cf876c0a8d80d558ad75cc77e6e8fae",
+    "at": "2026-12-08T14:24:59.849Z",
+    "mutants": 2,
+    "suiteHash": "fe85f43e8f60483059e1c0e9f58141680e0d86ec",
     "refSlowestCase": {
       "index": 9,
       "name": "20k random ops, capacity 1000",
-      "ms": 42.45
+      "ms": 39.59
+    },
+    "stress": {
+      "cases": 200,
+      "seed": 1
     }
   }
 }

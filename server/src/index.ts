@@ -134,11 +134,11 @@ app.get('/api/problems/:slug', (req, res) => {
   });
 });
 
-/** How custom cases are typed for this problem, with the first test case as a ready-made sample line. */
+/** How custom cases are typed for this problem, with the first visible test case as a ready-made sample line. */
 function customFormat(testsFile: string): { design: boolean; sample: string } | null {
   try {
     const spec = JSON.parse(fs.readFileSync(testsFile, 'utf8'));
-    const c = spec.cases?.[0];
+    const c = spec.cases?.find((x: { hidden?: boolean }) => !x.hidden);
     if (!c) return null;
     const parts = spec.design ? [c.ops, c.args] : c.input;
     return { design: !!spec.design, sample: parts.map((v: unknown) => JSON.stringify(v)).join(', ') };

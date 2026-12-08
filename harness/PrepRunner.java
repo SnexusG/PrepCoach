@@ -1,15 +1,32 @@
-import java.io.PrintStream;
+import java.io.FilePermission;
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadMXBean;
 import java.lang.reflect.*;
+import java.net.SocketPermission;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.Permission;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * PrepCoach Java test harness (no dependencies).
  *
- * Usage: java -cp <build> PrepRunner <tests.json> <results.json> <timeoutMs>
+ * Usage: java -cp <build> PrepRunner <tests.json> <results.json> <timeoutMs> [--validate]
+ *
+ * Each case gets a fresh copy of the solution's classes (static fields start clean, like a new process per test),
+ * a CPU-time limit on its own thread (so machine load doesn't cause timeouts; a wall-clock cap of 3x + 1 s catches
+ * code that blocks), and runs inside a sandbox that blocks System.exit, file writes, processes and sockets.
+ * The heap limit is the JVM's -Xmx (set by the caller).
+ *
+ * A case written {"name": "...", "gen": {"seed": 7, "n": 1000}} without an input gets it from the problem's
+ * Generator.generate(java.util.Random, int n): an Object[] of arguments, or for design problems a Map with "ops" and
+ * "args". --validate first calls the problem's Validator.validate(...) on every input, with the same parameters as the
+ * method under test (design problems: ops, args): it returns null, or what the input breaks (status "invalid").
  *
  * tests.json:
  *   function problems: {"method": "twoSum", "compare": "exact|unordered|unorderedNested|float|checker",
@@ -36,6 +53,7 @@ public class PrepRunner {
         Path testsPath = Path.of(args[0]);
         Path outPath = Path.of(args[1]);
         long timeoutMs = Long.parseLong(args[2]);
+        boolean validate = Arrays.asList(args).contains("--validate");
 
         Map<String, Object> spec = asMap(PrepJson.parse(Files.readString(testsPath, StandardCharsets.UTF_8)));
         List<Object> cases = asList(spec.get("cases"));
@@ -44,24 +62,43 @@ public class PrepRunner {
 
         List<Object> results = new ArrayList<>();
         int passed = 0;
-        PrintStream realOut = System.out;
+        ThreadMXBean mx = ManagementFactory.getThreadMXBean();
+        boolean cpuClock = mx.isThreadCpuTimeSupported();
+        Sandbox sandbox = Sandbox.install();
 
         for (int i = 0; i < cases.size(); i++) {
             Map<String, Object> c = asMap(cases.get(i));
             Map<String, Object> r = new LinkedHashMap<>();
             r.put("index", (long) i);
             r.put("name", c.getOrDefault("name", "case " + (i + 1)));
+            String invalid = null;
+            try {
+                if (c.get("gen") != null && !c.containsKey("input") && !c.containsKey("ops")) generateInto(c, design);
+                String v = validate ? validateCase(c, design) : null;
+                if (v != null) invalid = "input breaks the constraints: " + v;
+            } catch (Throwable e) {
+                invalid = "Generator/Validator failed: " + describe(unwrap(e));
+            }
             if (design) {
                 r.put("input", mapOf("ops", c.get("ops"), "args", c.get("args")));
             } else {
                 r.put("input", c.get("input"));
             }
             r.put("expected", c.get("expected"));
+            if (invalid != null) {
+                r.put("status", "invalid");
+                r.put("timeMs", 0.0);
+                r.put("error", invalid);
+                results.add(r);
+                continue;
+            }
 
             final Map<String, Object> theCase = c;
+            final ClassLoader loader = new CaseLoader();
+            final AtomicLong cpuAtStart = new AtomicLong(-1); // the case thread's CPU time when the solution starts
             FutureTask<Object[]> task = new FutureTask<>(() -> {
                 try {
-                    return design ? runDesign(theCase) : runFunction(spec, theCase);
+                    return design ? runDesign(theCase, loader, cpuAtStart) : runFunction(spec, theCase, loader, cpuAtStart);
                 } catch (Exception | Error e) {
                     throw e;
                 } catch (Throwable t) {
@@ -73,37 +110,51 @@ public class PrepRunner {
             t.setDaemon(true);
             long start = System.nanoTime();
             t.start();
-            try {
-                Object[] res = task.get(caseTimeoutMs, TimeUnit.MILLISECONDS);
+            Object[] res = null;
+            Throwable failure = null;
+            while (res == null && failure == null) {
+                try {
+                    res = task.get(20, TimeUnit.MILLISECONDS);
+                } catch (ExecutionException e) {
+                    failure = unwrap(e.getCause());
+                } catch (TimeoutException e) {
+                    long wallMs = (System.nanoTime() - start) / 1_000_000;
+                    long base = cpuAtStart.get(), now = cpuClock ? mx.getThreadCpuTime(t.getId()) : -1;
+                    long usedMs = !cpuClock ? wallMs : base < 0 || now < 0 ? 0 : (now - base) / 1_000_000;
+                    if (usedMs > caseTimeoutMs || wallMs > 3 * caseTimeoutMs + 1000) {
+                        failure = new TimeoutException();
+                        stopQuietly(t);
+                    }
+                }
+            }
+            if (failure instanceof TimeoutException) {
+                r.put("status", "timeout");
+                r.put("timeMs", (double) caseTimeoutMs);
+                r.put("error", "Time limit exceeded (" + caseTimeoutMs + " ms) — infinite loop or too slow?");
+            } else if (failure != null) {
+                r.put("status", "error");
+                r.put("timeMs", round2((System.nanoTime() - start) / 1e6));
+                r.put("error", describe(failure));
+            } else {
                 Object actual = res[0];
                 long nanos = (Long) res[1];
                 r.put("timeMs", round2(nanos / 1e6));
                 r.put("actual", actual);
-                String failure = c.containsKey("expected") ? check(spec, compare, c, actual) : null;
+                String note = c.containsKey("expected") ? check(spec, compare, c, actual, loader) : null;
                 if (!c.containsKey("expected")) {
                     r.put("status", "ran"); // custom case without an expected value: just report the output
-                } else if (failure == null) {
+                } else if (note == null) {
                     r.put("status", "pass");
                     passed++;
                 } else {
                     r.put("status", "fail");
-                    if (failure.isEmpty() && design) failure = designMismatch(c, actual);
-                    if (!failure.isEmpty()) r.put("error", failure);
+                    if (note.isEmpty() && design) note = designMismatch(c, actual);
+                    if (!note.isEmpty()) r.put("error", note);
                 }
-            } catch (TimeoutException e) {
-                r.put("status", "timeout");
-                r.put("timeMs", (double) caseTimeoutMs);
-                r.put("error", "Time limit exceeded (" + caseTimeoutMs + " ms) — infinite loop or too slow?");
-                stopQuietly(t);
-            } catch (ExecutionException e) {
-                Throwable cause = unwrap(e.getCause());
-                r.put("status", "error");
-                r.put("timeMs", round2((System.nanoTime() - start) / 1e6));
-                r.put("error", describe(cause));
             }
             results.add(r);
         }
-        System.setOut(realOut);
+        if (sandbox != null) sandbox.on = false;
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("passed", (long) passed);
@@ -116,11 +167,11 @@ public class PrepRunner {
 
     // ---------------------------------------------------------------- execution
 
-    static Object[] runFunction(Map<String, Object> spec, Map<String, Object> c) throws Throwable {
+    static Object[] runFunction(Map<String, Object> spec, Map<String, Object> c, ClassLoader loader, AtomicLong cpuAtStart) throws Throwable {
         String className = (String) spec.getOrDefault("className", "Solution");
         String methodName = (String) spec.get("method");
         List<Object> input = asList(c.get("input"));
-        Class<?> cls = Class.forName(className);
+        Class<?> cls = Class.forName(className, true, loader);
         Method m = findMethod(cls, methodName, input.size());
         Object instance = Modifier.isStatic(m.getModifiers()) ? null : newInstance(cls);
         Type[] types = m.getGenericParameterTypes();
@@ -134,6 +185,7 @@ public class PrepRunner {
         }
         Set<Object> inputNodes = Boolean.TRUE.equals(spec.get("freshCopy")) ? reachableNodes(args) : null;
 
+        cpuAtStart.set(cpuNow());
         long start = System.nanoTime();
         Object ret;
         try {
@@ -152,11 +204,12 @@ public class PrepRunner {
         return new Object[] {actual, nanos};
     }
 
-    static Object[] runDesign(Map<String, Object> c) throws Throwable {
+    static Object[] runDesign(Map<String, Object> c, ClassLoader loader, AtomicLong cpuAtStart) throws Throwable {
         List<Object> ops = asList(c.get("ops"));
         List<Object> argLists = asList(c.get("args"));
-        Class<?> cls = Class.forName((String) ops.get(0));
+        Class<?> cls = Class.forName((String) ops.get(0), true, loader);
         List<Object> outputs = new ArrayList<>();
+        cpuAtStart.set(cpuNow());
         long start = System.nanoTime();
         Object instance;
         try {
@@ -199,6 +252,113 @@ public class PrepRunner {
         throw new NoSuchMethodException(cls.getName() + "." + name + " with " + argc + " parameter(s) — did you change the method signature?");
     }
 
+    /** This thread's CPU time in ns, or 0 when the JVM can't tell (the limit then falls back to wall clock). */
+    static long cpuNow() {
+        ThreadMXBean mx = ManagementFactory.getThreadMXBean();
+        return mx.isCurrentThreadCpuTimeSupported() ? mx.getCurrentThreadCpuTime() : 0;
+    }
+
+    /** Fills in a {"gen": {"seed", "n"}} case's input from the problem's Generator. */
+    static void generateInto(Map<String, Object> c, boolean design) throws Throwable {
+        Map<String, Object> g = asMap(c.get("gen"));
+        Method m = findMethod(Class.forName("Generator"), "generate", 2);
+        Object v;
+        try {
+            v = canon(m.invoke(null, new Random(((Number) g.get("seed")).longValue()), ((Number) g.get("n")).intValue()));
+        } catch (InvocationTargetException e) {
+            throw e.getCause();
+        }
+        if (design) {
+            c.put("ops", asMap(v).get("ops"));
+            c.put("args", asMap(v).get("args"));
+        } else {
+            c.put("input", v);
+        }
+    }
+
+    /** The problem's Validator on this case's input: null when it respects the constraints, else what it breaks. */
+    static String validateCase(Map<String, Object> c, boolean design) throws Throwable {
+        List<Object> in = design ? Arrays.asList(c.get("ops"), c.get("args")) : asList(c.get("input"));
+        Method m = findMethod(Class.forName("Validator"), "validate", in.size());
+        try {
+            return (String) m.invoke(null, convertArgs(m.getGenericParameterTypes(), in));
+        } catch (InvocationTargetException e) {
+            throw e.getCause();
+        }
+    }
+
+    /**
+     * Loads the solution's own classes (default package, not the harness or ListNode/TreeNode, which the harness
+     * shares with it) afresh, so each case starts with clean static fields.
+     */
+    static final class CaseLoader extends ClassLoader {
+        CaseLoader() {
+            super("case", PrepRunner.class.getClassLoader());
+        }
+
+        @Override
+        protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            synchronized (getClassLoadingLock(name)) {
+                Class<?> c = findLoadedClass(name);
+                if (c == null) {
+                    byte[] b = ownBytes(name);
+                    c = b != null ? defineClass(name, b, 0, b.length) : getParent().loadClass(name);
+                }
+                if (resolve) resolveClass(c);
+                return c;
+            }
+        }
+
+        static byte[] ownBytes(String name) {
+            if (name.indexOf('.') >= 0 || name.startsWith("PrepRunner") || name.equals("PrepJson")
+                    || name.equals("ListNode") || name.equals("TreeNode")) return null;
+            try (InputStream in = PrepRunner.class.getClassLoader().getResourceAsStream(name + ".class")) {
+                return in == null ? null : in.readAllBytes();
+            } catch (IOException e) {
+                return null;
+            }
+        }
+    }
+
+    /**
+     * Blocks what a solution never needs and could do damage with: System.exit, writing or deleting files, starting
+     * processes and opening sockets. Reads stay allowed (class loading needs them).
+     * shortcut: guards against accidents, not a determined escape (reflection can turn it off); the Security Manager
+     * is gone from Java 24, where solutions run unrestricted. A real boundary needs an OS sandbox or container.
+     */
+    static final class Sandbox extends SecurityManager {
+        volatile boolean on = true;
+
+        @SuppressWarnings("removal")
+        static Sandbox install() {
+            try {
+                Sandbox s = new Sandbox();
+                System.setSecurityManager(s);
+                return s;
+            } catch (UnsupportedOperationException | SecurityException e) {
+                System.err.println("note: no sandbox on Java " + Runtime.version().feature() + " (no Security Manager): the solution runs unrestricted");
+                return null;
+            }
+        }
+
+        @Override
+        public void checkPermission(Permission p) {
+            if (!on) return;
+            String name = p.getName(), actions = p.getActions();
+            boolean deny = p instanceof FilePermission
+                    ? !actions.replace("readlink", "").replace("read", "").replace(",", "").isEmpty()
+                    : p instanceof SocketPermission
+                    || p instanceof RuntimePermission && (name.startsWith("exitVM") || name.equals("setSecurityManager"));
+            if (deny) throw new SecurityException("blocked by the PrepCoach sandbox: " + p.getClass().getSimpleName() + " " + name
+                    + (actions.isEmpty() ? "" : " (" + actions + ")"));
+        }
+
+        @Override
+        public void checkPermission(Permission p, Object context) {
+            checkPermission(p);
+        }
+    }
+
     static Object newInstance(Class<?> cls) throws Exception {
         Constructor<?> k = cls.getDeclaredConstructor();
         k.setAccessible(true);
@@ -221,6 +381,7 @@ public class PrepRunner {
     static String describe(Throwable t) {
         StringBuilder sb = new StringBuilder(t.getClass().getName());
         if (t instanceof StackOverflowError) sb.append(" (recursion too deep or infinite recursion)");
+        if (t instanceof OutOfMemoryError) sb.append(" (memory limit exceeded: ").append(Runtime.getRuntime().maxMemory() >> 20).append(" MB heap)");
         if (t.getMessage() != null) sb.append(": ").append(t.getMessage());
         for (StackTraceElement el : t.getStackTrace()) {
             String c = el.getClassName();
@@ -236,7 +397,7 @@ public class PrepRunner {
     // ---------------------------------------------------------------- comparison
 
     /** Returns null on pass, otherwise a (possibly empty) failure note. */
-    static String check(Map<String, Object> spec, String compare, Map<String, Object> c, Object actual) throws Exception {
+    static String check(Map<String, Object> spec, String compare, Map<String, Object> c, Object actual, ClassLoader loader) throws Exception {
         Object expected = c.get("expected");
         switch (compare) {
             case "unordered":
@@ -246,7 +407,7 @@ public class PrepRunner {
             case "float":
                 return deepEquals(expected, actual, true) ? null : "";
             case "checker": {
-                Class<?> k = Class.forName((String) spec.getOrDefault("checker", "Checker"));
+                Class<?> k = Class.forName((String) spec.getOrDefault("checker", "Checker"), true, loader); // sees the same Solution class as the case
                 Method m = k.getDeclaredMethod("check", Object.class, Object.class, Object.class);
                 m.setAccessible(true);
                 Object input = c.containsKey("input") ? c.get("input") : mapOf("ops", c.get("ops"), "args", c.get("args"));

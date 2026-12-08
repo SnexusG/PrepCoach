@@ -26,11 +26,15 @@ npx prep doctor                  # check Node, JDK, claude CLI, DB, voice model
   `openDb(':memory:')` and pass fixed `Date`s. Every tunable constant is in `prep.config.json`, validated by
   `validateConfig` and documented in `docs/configuration.md`. Keep those three in sync when adding a constant.
 - Java runner (`core/src/javaRunner.ts`): copies `harness/*.java` and the problem's `.java` files into a temp dir,
-  compiles them with `javac` and runs `PrepRunner`. `PrepRunner` reads `tests.json` (function or design problems,
-  compare modes, arguments converted by reflection, described at the top of `harness/PrepRunner.java`) and writes
-  results JSON. The last results are cached in `problems/<slug>/.results.json` (git-ignored).
+  compiles them with `javac` and runs `PrepRunner` (256 MB heap). `PrepRunner` reads `tests.json` (function or design
+  problems, compare modes, arguments converted by reflection, described at the top of `harness/PrepRunner.java`) and
+  writes results JSON. Each case loads the solution's classes afresh (`CaseLoader`), is limited by its thread's CPU
+  time, and runs under a Security Manager sandbox (no exit, file writes, processes or sockets). `javaRunner` redacts
+  `hidden` cases unless a reference runs. `verify-tests` (`core/src/problemRun.ts`) also runs the problem's
+  `Validator.java` over every input and stress-tests the reference against a brute force on `Generator.java` inputs.
+  The last results are cached in `problems/<slug>/.results.json` (git-ignored).
 - Problems are generated lazily: the catalog row exists, and `problems/<slug>/` (Problem.md, Solution.java,
-  tests.json, notes.md) is written by the tutor following `docs/problem-generation.md`.
+  Validator.java, Generator.java, tests.json, notes.md) is written by the tutor following `docs/problem-generation.md`.
 - `server/src/index.ts` (Express) reads state through `core` and runs tests. It never changes ratings, which only
   the CLI does. `server/src/tutor.ts` (`TutorBridge`) runs one long-lived `claude -p` stream-json process with the
   VOICE MODE prompt appended and the `tutor.allowedTools` from the config. It persists the session id and emits a
