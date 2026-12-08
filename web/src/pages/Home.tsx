@@ -11,6 +11,9 @@ import { usePolling } from '../usePolling';
 
 const ICON = { size: 16, strokeWidth: 1.5 } as const;
 
+/** No attempt recorded yet: the page explains how practice works instead of showing empty numbers. */
+const isNewUser = (d: Dashboard | null) => !!d && d.stats.attempts.completed + d.stats.attempts.abandoned + d.stats.attempts.inProgress === 0;
+
 /** The one obvious next step: start a session, resume the open problem, or get the next one. */
 function NextStep({ data }: { data: Dashboard | null }) {
   const t = useTutor();
@@ -39,6 +42,11 @@ function NextStep({ data }: { data: Dashboard | null }) {
     lead = `Session #${session.id} is active. Ready for another problem?`;
     primary = { label: 'Next problem', voice: true, run: () => go('/next', true) };
     secondary = { label: 'Type instead', run: () => go('/next', false) };
+  } else if (isNewUser(data)) {
+    title = 'Start your first session';
+    lead = 'Your tutor interviews you on a DSA problem: you talk through a plan, code it in Java and get scored like a big-tech interview.';
+    primary = { label: 'Start session', voice: true, run: () => go('/prep-start', true) };
+    secondary = { label: 'Type instead', run: () => go('/prep-start', false) };
   } else {
     title = 'Start a DSA session';
     lead = 'Your tutor checks your ratings, weaknesses and due reviews, then picks the problem you need next.';
@@ -78,6 +86,7 @@ function Readiness({ data }: { data: Dashboard }) {
   const next = levels[levelIndex(overall.rating, levels) + 1];
   const t = f.target;
   const showGoal = t && !t.passed && f.status !== 'top';
+  const fresh = isNewUser(data);
 
   return (
     <section className="card readiness">
@@ -86,7 +95,7 @@ function Readiness({ data }: { data: Dashboard }) {
           <span className="rd-label">DSA rating</span>
           <span className="rd-value">{Math.round(overall.rating)}</span>
           <span className="rd-level">
-            {overall.label}
+            {fresh ? 'Starting rating' : overall.label}
             <span className="muted">
               {next ? ` · ${Math.ceil(next.min - overall.rating)} to ${next.label}` : ' · top level'}
               {overall.trend7d !== 0 && ` · ${fmtDelta(overall.trend7d)} in 7 days`}
@@ -104,12 +113,31 @@ function Readiness({ data }: { data: Dashboard }) {
               </span>
             )}
           </p>
-          <Link to="/dashboard" className="small">
-            Forecast details →
-          </Link>
+          {!fresh && (
+            <Link to="/dashboard" className="small">
+              Forecast details →
+            </Link>
+          )}
         </div>
       </div>
-      <ReadinessChart f={f} levels={levels} height={220} />
+      {fresh ? (
+        <ol className="rd-steps">
+          <li>
+            <b>Plan out loud</b>
+            <span>Explain your approach and its complexity before you code, as in a real interview.</span>
+          </li>
+          <li>
+            <b>Code and test</b>
+            <span>Write Java in the editor and run the tests. Hints are there, at a cost to your score.</span>
+          </li>
+          <li>
+            <b>Get scored</b>
+            <span>The tutor grades correctness, optimality, approach, code, communication and independence, then moves your rating.</span>
+          </li>
+        </ol>
+      ) : (
+        <ReadinessChart f={f} levels={levels} height={220} />
+      )}
     </section>
   );
 }
@@ -137,11 +165,11 @@ function Stats({ data }: { data: Dashboard }) {
 
   return (
     <div className="stats">
-      <Stat label="Solved" value={solved} sub={`across ${topics.filter((x) => x.attempts > 0).length} topics`} />
+      <Stat label="Solved" value={solved} sub={solved ? `across ${topics.filter((x) => x.attempts > 0).length} topics` : 'none yet'} />
       <Stat
         label="Reviews due"
         value={reviews.due}
-        sub={`${reviews.upcoming7d} more this week`}
+        sub={reviews.due + reviews.upcoming7d ? `${reviews.upcoming7d} more this week` : 'problems you struggle with come back'}
         action={
           reviews.due > 0 &&
           !open && (
@@ -154,7 +182,7 @@ function Stats({ data }: { data: Dashboard }) {
       <Stat
         label="Weaknesses"
         value={weaknesses.active}
-        sub={`${weaknesses.improving} improving`}
+        sub={weaknesses.active + weaknesses.improving ? `${weaknesses.improving} improving` : 'logged by the tutor from your slips'}
         action={
           weaknesses.active + weaknesses.improving > 0 && (
             <button className="small-btn" onClick={() => navigate('/drill')} title="Short practice on your weaknesses">
@@ -196,12 +224,14 @@ function WeakestTopics({ data }: { data: Dashboard }) {
       <div className="card-head">
         <h2>Weakest topics</h2>
         <span className="spacer" />
-        <Link to="/dashboard" className="small">
-          All topics →
-        </Link>
+        {shown.length > 0 && (
+          <Link to="/dashboard" className="small">
+            All topics →
+          </Link>
+        )}
       </div>
       {shown.length === 0 ? (
-        <div className="empty">Topic ratings appear after your first problem.</div>
+        <div className="empty">Each topic gets its own rating once you practise it, so you see where you're weakest.</div>
       ) : (
         <ul className="rank">
           {shown.map((t) => (
@@ -236,9 +266,11 @@ function Watchlist({ data }: { data: Dashboard }) {
       <div className="card-head">
         <h2>Weaknesses to watch</h2>
         <span className="spacer" />
-        <Link to="/dashboard" className="small">
-          All →
-        </Link>
+        {shown.length > 0 && (
+          <Link to="/dashboard" className="small">
+            All →
+          </Link>
+        )}
       </div>
       {shown.length === 0 ? (
         <div className="empty">None logged yet. The tutor records the skill gaps behind your mistakes here.</div>
