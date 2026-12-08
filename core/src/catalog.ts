@@ -125,6 +125,25 @@ export function problemFiles(slug: string) {
 export interface ProblemMeta {
   secondaryTopics?: string[];
   difficultyRating?: number;
+  /** Written by `prep verify-tests` when the reference passed and every mutant failed. */
+  verified?: TestsVerification;
+}
+
+export interface TestsVerification {
+  at: string;
+  mutants: number;
+  /** Hash of the harness, tests.json and the problem's helper classes when verified: a change makes it stale. */
+  suiteHash: string;
+  /** The reference's slowest case, to compare the user's runtime against. */
+  refSlowestCase?: { index: number; name: string; ms: number };
+}
+
+/** Merge `patch` into problems/<slug>/meta.json. */
+export function writeProblemMeta(slug: string, patch: ProblemMeta): void {
+  const meta = { ...(readProblemMeta(slug) ?? {}), ...patch };
+  const dir = path.join(paths.problems, slug);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(meta, null, 2) + '\n');
 }
 
 /** problems/<slug>/meta.json: repo-persisted tags so a DB rebuild keeps them. */
@@ -155,12 +174,7 @@ export function tagProblem(
 ): void {
   const row = db.prepare('SELECT track FROM problems WHERE slug = ?').get(slug) as { track: Track } | undefined;
   if (!row) throw new Error(`Unknown problem: "${slug}"`);
-  if (persist) {
-    const meta = { ...(readProblemMeta(slug) ?? {}), ...opts };
-    const dir = path.join(paths.problems, slug);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(meta, null, 2) + '\n');
-  }
+  if (persist) writeProblemMeta(slug, opts);
   if (opts.secondaryTopics) {
     const names = opts.secondaryTopics.map((t) => {
       const id = topicId(db, row.track, t);

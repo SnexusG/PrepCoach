@@ -1,5 +1,15 @@
 {
   "secondaryTopics": [
     "Binary Search"
-  ]
+  ],
+  "verified": {
+    "at": "2026-12-08T12:41:20.975Z",
+    "mutants": 3,
+    "suiteHash": "17666d6e63885e024cd13d7821a1d1df6180bd00",
+    "refSlowestCase": {
+      "index": 12,
+      "name": "max size middle pair",
+      "ms": 0.81
+    }
+  }
 }

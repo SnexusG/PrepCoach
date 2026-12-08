@@ -189,8 +189,9 @@ input.filter {
 }
 
 /* diverging topic bars (change from the starting rating) */
-.dbars { display: flex; flex-direction: column; gap: 6px; }
-.dbar-row { display: grid; grid-template-columns: minmax(110px, 1.1fr) 2fr auto auto; gap: 10px; align-items: center; font-size: 13px; }
+/* one grid for all rows (subgrid), so every bar track has the same width and the axes line up */
+.dbars { display: grid; grid-template-columns: minmax(110px, 1.1fr) 2fr auto auto; gap: 6px 10px; }
+.dbar-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; font-size: 13px; }
 .dbar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dbar-track { position: relative; height: 14px; }
 .dbar-axis { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--axis); }

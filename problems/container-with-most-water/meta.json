@@ -1,5 +1,15 @@
 {
   "secondaryTopics": [
     "Greedy"
-  ]
+  ],
+  "verified": {
+    "at": "2026-12-08T12:38:04.857Z",
+    "mutants": 3,
+    "suiteHash": "aa781d609ba95b23d2f51739be9fb2ecec502171",
+    "refSlowestCase": {
+      "index": 13,
+      "name": "max size",
+      "ms": 3.6
+    }
+  }
 }

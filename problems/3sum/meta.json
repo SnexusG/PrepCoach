@@ -1,5 +1,15 @@
 {
   "secondaryTopics": [
     "Arrays & Hashing"
-  ]
+  ],
+  "verified": {
+    "at": "2026-12-08T12:37:11.864Z",
+    "mutants": 3,
+    "suiteHash": "a9884b840c7dad085752db08c3963e6d1076b0a1",
+    "refSlowestCase": {
+      "index": 15,
+      "name": "max random wide",
+      "ms": 29.34
+    }
+  }
 }

@@ -41,7 +41,7 @@ describe('outcome score', () => {
 
   it('weights partial correctness into the outcome, then caps it when tests fail', () => {
     const r = computeOutcome({ rubric: perfect, testsPassed: 8, testsTotal: 10, hintsUsed: 0 }, cfg);
-    expect(r.raw).toBeCloseTo(0.35 * 0.56 + 0.65, 4); // 0.846
+    expect(r.raw).toBeCloseTo(0.25 * 0.56 + 0.75, 4); // 0.89
     expect(r.cap).toBeCloseTo(0.5 * 0.8); // failedTestsCap × pass ratio
     expect(r.score).toBeCloseTo(0.4);
     // a mostly failing solution can't score like a solve, however good the rubric
@@ -63,16 +63,16 @@ describe('outcome score', () => {
   it('caps the outcome by hint level', () => {
     expect([0, 1, 2, 3, 4].map((h) => hintCap(h, cfg))).toEqual([1, 0.85, 0.7, 0.5, 0.25]);
     const nudge = computeOutcome({ rubric: perfect, testsPassed: 10, testsTotal: 10, hintsUsed: 1 }, cfg);
-    expect(nudge.raw).toBeCloseTo(0.975);
+    expect(nudge.raw).toBeCloseTo(0.95);
     expect(nudge.score).toBe(0.85);
     const full = computeOutcome({ rubric: perfect, testsPassed: 10, testsTotal: 10, hintsUsed: 4 }, cfg);
     expect(full.score).toBe(0.25);
   });
 
-  it('caps the outcome by tutor steering, like a hint', () => {
+  it('caps the outcome by tutor steering, between a pattern and an approach hint', () => {
     const steered = computeOutcome({ rubric: { ...perfect, independence: 0.5 }, testsPassed: 10, testsTotal: 10, hintsUsed: 0 }, cfg);
-    expect(steered.cap).toBeCloseTo(0.7);
-    expect(steered.score).toBeCloseTo(0.7);
+    expect(steered.cap).toBeCloseTo(0.6);
+    expect(steered.score).toBeCloseTo(0.6);
     const both = computeOutcome({ rubric: { ...perfect, independence: 0.5 }, testsPassed: 10, testsTotal: 10, hintsUsed: 3 }, cfg);
     expect(both.cap).toBe(0.5); // the stricter cap wins
   });
@@ -92,7 +92,7 @@ describe('outcome score', () => {
       cfg,
     );
     expect(r.cap).toBe(0.85);
-    expect(r.score).toBeCloseTo(0.35 + 0.2 + 0.075); // correctness + time/space optimality + independence 0.1 × 0.75
+    expect(r.score).toBeCloseTo(0.25 + 0.2 + 0.15); // correctness + time/space optimality + independence 0.2 × 0.75
   });
 
   it('clamps out-of-range rubric values', () => {

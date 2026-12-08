@@ -156,6 +156,92 @@ describe.skipIf(!hasJava)('Java harness', () => {
     expect((await runJavaTests(dir)).allPassed).toBe(true);
   }, 30000);
 
+  it('fails a graph clone with two node objects for one value (would pass if merged by value)', async () => {
+    const node = fs.readFileSync(path.join(paths.harness, 'templates', 'GraphNode.java'), 'utf8');
+    const dir = fixture(
+      `class Solution { public Node cloneGraph(Node n) {
+         Node a = new Node(1), b = new Node(2), c = new Node(3), c2 = new Node(3);
+         a.neighbors.add(b); a.neighbors.add(c); b.neighbors.add(a); b.neighbors.add(c2);
+         c.neighbors.add(a); c.neighbors.add(b); c2.neighbors.add(a); c2.neighbors.add(b); return a; } }`,
+      { method: 'cloneGraph', cases: [{ name: 'triangle', input: [[[2, 3], [1, 3], [1, 2]]], expected: [[2, 3], [1, 3], [1, 2]] }] },
+      { 'Node.java': node },
+    );
+    const r = await runJavaTests(dir);
+    expect(r.allPassed).toBe(false);
+    expect(r.firstFailure?.actual).toBe('graph has more than one node object with val 3');
+  }, 30000);
+
+  it('freshCopy fails a "clone" that hands back input nodes', async () => {
+    const node = fs.readFileSync(path.join(paths.harness, 'templates', 'GraphNode.java'), 'utf8');
+    const tests = { method: 'cloneGraph', freshCopy: true, cases: [{ input: [[[2], [1]]], expected: [[2], [1]] }] };
+    const lazy = await runJavaTests(fixture(`class Solution { public Node cloneGraph(Node n) { return n; } }`, tests, { 'Node.java': node }));
+    expect(lazy.firstFailure?.actual).toBe('result reuses node objects from the input: it must be a new copy');
+    const real = fixture(
+      `import java.util.*;
+       class Solution { Map<Node, Node> m = new HashMap<>();
+         public Node cloneGraph(Node n) { if (n == null) return null; if (m.containsKey(n)) return m.get(n);
+           Node c = new Node(n.val); m.put(n, c); for (Node x : n.neighbors) c.neighbors.add(cloneGraph(x)); return c; } }`,
+      tests,
+      { 'Node.java': node },
+    );
+    expect((await runJavaTests(real)).allPassed).toBe(true);
+  }, 30000);
+
+  it('round-trips random-pointer lists and fails a tree with a shared node', async () => {
+    const node = fs.readFileSync(path.join(paths.harness, 'templates', 'RandomNode.java'), 'utf8');
+    const list = [[7, null], [13, 0], [11, 4], [10, 2], [1, 0]];
+    const id = await runJavaTests(
+      fixture(`class Solution { public Node same(Node h) { return h; } }`, { method: 'same', cases: [{ input: [list], expected: list }] }, { 'Node.java': node }),
+    );
+    expect(id.allPassed).toBe(true);
+    const shared = await runJavaTests(
+      fixture(
+        `class Solution { public TreeNode twin(TreeNode r) { TreeNode k = new TreeNode(2); r.left = k; r.right = k; return r; } }`,
+        { method: 'twin', cases: [{ input: [[1]], expected: [1, 2, 2] }] },
+      ),
+    );
+    expect(shared.firstFailure?.actual).toBe('tree has a node reached twice (shared subtree or cycle)');
+  }, 30000);
+
+  it('nodeRefs passes real tree nodes, so identity-based LCA works', async () => {
+    const r = await runJavaTests(
+      fixture(
+        `class Solution { public TreeNode lca(TreeNode r, TreeNode p, TreeNode q) {
+           if (r == null || r == p || r == q) return r; TreeNode a = lca(r.left, p, q), b = lca(r.right, p, q);
+           return a == null ? b : b == null ? a : r; } }`,
+        { method: 'lca', nodeRefs: [1, 2], cases: [{ input: [[3, 5, 1, 6, 2, 0, 8], [6], [2]], expected: [5, 6, 2] }] },
+      ),
+    );
+    expect(r.allPassed).toBe(true);
+  }, 30000);
+
+  it('honours a per-case timeoutMs', async () => {
+    const r = await runJavaTests(
+      fixture(`class Solution { public int nap(int ms) throws Exception { Thread.sleep(ms); return ms; } }`, {
+        method: 'nap',
+        cases: [
+          { name: 'tight', input: [400], expected: 400, timeoutMs: 100 },
+          { name: 'default', input: [400], expected: 400 },
+        ],
+      }),
+      { timeoutMs: 2000 },
+    );
+    expect(r.cases.map((c) => c.status)).toEqual(['timeout', 'pass']);
+  }, 30000);
+
+  it('swaps a design class (not Solution.java) for a reference file', async () => {
+    const tests = { design: true, cases: [{ ops: ['Counter', 'inc', 'get'], args: [[], [], []], expected: [null, null, 1] }] };
+    const dir = fixture('', tests, { 'Counter.java': `class Counter { public void inc() {} public int get() { return 0; } }` });
+    expect((await runJavaTests(dir)).allPassed).toBe(false);
+    const ref = path.join(dir, '..', `${path.basename(dir)}-ref.java`);
+    fs.writeFileSync(ref, `class Counter { int n; public void inc() { n++; } public int get() { return n; } }`);
+    try {
+      expect((await runJavaTests(dir, { solutionFile: ref })).allPassed).toBe(true);
+    } finally {
+      fs.rmSync(ref, { force: true });
+    }
+  }, 30000);
+
   it('can run a reference solution file in place of Solution.java', async () => {
     const dir = fixture('class Solution { public int sq(int x) { return 0; } }', { method: 'sq', cases: [{ input: [3], expected: 9 }] });
     expect((await runJavaTests(dir)).allPassed).toBe(false);

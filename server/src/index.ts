@@ -40,6 +40,7 @@ import {
   computeOverallRating,
   ratingLabel,
   type AttemptRow,
+  testsStatus,
 } from '@prepcoach/core';
 import { TutorBridge, type TutorEvent } from './tutor';
 import { buildPrompt, Stt } from './stt';
@@ -126,6 +127,7 @@ app.get('/api/problems/:slug', (req, res) => {
     statement: readIf(files.problemMd),
     solution: readIf(files.solution),
     lastResults: readLastResults(slug),
+    tests: testsStatus(slug).state,
     custom: customFormat(files.tests),
     ...problemState(slug),
   });

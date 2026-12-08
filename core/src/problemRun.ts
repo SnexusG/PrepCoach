@@ -1,9 +1,11 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
-import type { PrepConfig } from './config';
+import path from 'node:path';
+import { paths, type PrepConfig } from './config';
 import type { DB } from './db';
 import { getProblem, recordTestRun } from './attempts';
-import { problemFiles } from './catalog';
-import { runJavaTests, type RunResult } from './javaRunner';
+import { problemFiles, readProblemMeta, writeProblemMeta, type TestsVerification } from './catalog';
+import { mainClass, runJavaTests, type RunResult } from './javaRunner';
 
 export type ProblemRunResult = RunResult & { slug: string };
 
@@ -50,4 +52,94 @@ export function readLastResults(slug: string): ProblemRunResult | null {
   } catch {
     return null;
   }
+}
+
+// ---------------------------------------------------------------- test verification
+
+/**
+ * Hash of everything that decides whether a solution passes: the harness, tests.json and the problem's helper
+ * classes (Checker.java, Node.java…), but not the class the user writes. A verification is stale when it changes.
+ */
+export function suiteHash(slug: string, harnessDir = paths.harness): string {
+  const files = problemFiles(slug);
+  const spec = JSON.parse(fs.readFileSync(files.tests, 'utf8'));
+  const main = `${mainClass(spec)}.java`;
+  const list = [
+    ...fs.readdirSync(harnessDir).filter((f) => f.endsWith('.java')).sort().map((f) => path.join(harnessDir, f)),
+    files.tests,
+    ...fs.readdirSync(files.dir).filter((f) => f.endsWith('.java') && f !== main && f !== 'Solution.java').sort().map((f) => path.join(files.dir, f)),
+  ];
+  const h = crypto.createHash('sha1');
+  for (const f of list) h.update(path.basename(f)).update(String.fromCharCode(0)).update(fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n'));
+  return h.digest('hex');
+}
+
+export type TestsStatus = { state: 'verified'; verified: TestsVerification } | { state: 'unverified' | 'stale' | 'none' };
+
+/** Whether a problem's tests were verified with `prep verify-tests` against the current harness and tests. */
+export function testsStatus(slug: string): TestsStatus {
+  if (!problemFiles(slug).generated) return { state: 'none' };
+  const v = readProblemMeta(slug)?.verified;
+  if (!v) return { state: 'unverified' };
+  return v.suiteHash === suiteHash(slug) ? { state: 'verified', verified: v } : { state: 'stale' };
+}
+
+export interface MutantResult {
+  file: string;
+  compiled: boolean;
+  /** The first case that caught it (fail, timeout or error), or null if it passed everything. */
+  killedBy: { index: number; name: string; status: string } | null;
+}
+
+export interface VerifyResult {
+  slug: string;
+  ok: boolean;
+  reference: ProblemRunResult;
+  mutants: MutantResult[];
+  verified: TestsVerification | null;
+}
+
+export const MIN_MUTANTS = 2;
+
+/**
+ * Proves a problem's tests: the reference must pass every case and each mutant (a plausible buggy version) must
+ * compile and fail at least one. On success records the verification in meta.json. Nothing else is saved.
+ */
+export async function verifyTests(
+  db: DB,
+  cfg: PrepConfig,
+  slug: string,
+  opts: { reference: string; mutants: string[] },
+): Promise<VerifyResult> {
+  if (opts.mutants.length < MIN_MUTANTS) throw new Error(`Give at least ${MIN_MUTANTS} mutants (plausible buggy versions of the reference).`);
+  for (const f of [opts.reference, ...opts.mutants]) if (!fs.existsSync(f)) throw new Error(`No such file: ${f}`);
+  const reference = await runProblemTests(db, cfg, slug, { solutionFile: opts.reference });
+  const mutants: MutantResult[] = [];
+  for (const file of opts.mutants) {
+    const r = await runProblemTests(db, cfg, slug, { solutionFile: file });
+    const k = r.firstFailure;
+    mutants.push({ file, compiled: r.compiled, killedBy: r.compiled && k ? { index: k.index, name: k.name, status: k.status } : null });
+  }
+  const ok = reference.allPassed && mutants.every((m) => m.compiled && m.killedBy);
+  let verified: TestsVerification | null = null;
+  if (ok) {
+    const slowest = reference.cases.reduce((a, c) => (c.timeMs > a.timeMs ? c : a), reference.cases[0]);
+    verified = {
+      at: new Date().toISOString(),
+      mutants: mutants.length,
+      suiteHash: suiteHash(slug),
+      ...(slowest ? { refSlowestCase: { index: slowest.index, name: slowest.name, ms: slowest.timeMs } } : {}),
+    };
+    writeProblemMeta(slug, { verified });
+  }
+  return { slug, ok, reference, mutants, verified };
+}
+
+/** "you 12.3 ms vs reference 4.1 ms (≈3×)" on the reference's slowest case, when both ran it. */
+export function compareToReference(r: RunResult, v: TestsVerification | undefined): string | null {
+  const ref = v?.refSlowestCase;
+  const mine = ref && r.cases.find((c) => c.index === ref.index);
+  if (!ref || !mine || mine.status !== 'pass') return null;
+  const ratio = ref.ms > 0 ? mine.timeMs / ref.ms : 1;
+  return `Slowest reference case "${ref.name}": you ${mine.timeMs} ms vs reference ${ref.ms} ms (≈${ratio < 10 ? ratio.toFixed(1) : Math.round(ratio)}×)`;
 }

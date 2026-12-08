@@ -41,6 +41,11 @@ import {
   recordHint,
   runProblemTests,
   formatRunResult,
+  verifyTests,
+  testsStatus,
+  compareToReference,
+  MIN_MUTANTS,
+  type TestsStatus,
   forecastLine,
   getPreference,
   parseTargetDate,
@@ -224,16 +229,16 @@ program
   .option('--topic <name>', 'restrict to a topic')
   .option('--difficulty <level>', 'easy | medium | hard (default: matched to your rating in the topic)', parseDifficulty)
   .option('--sheet <id>', 'only problems from this sheet (default: the whole catalog)')
-  .option('--more-reviews', 'allow more than one review this session')
+  .option('--review', 'review mode: serve the oldest due review (reviews are never served without it)')
   .action((o) => {
-    const r = nextProblem(db(), cfg, { topic: o.topic, difficulty: o.difficulty, sheet: o.sheet, moreReviews: o.moreReviews });
+    const r = nextProblem(db(), cfg, { topic: o.topic, difficulty: o.difficulty, sheet: o.sheet, review: o.review });
     out(r, () => {
       const L: string[] = [];
       for (const a of r.openAttempts) {
         L.push(`⚠ Open attempt on ${a.slug} — finish it (record-attempt) or \`prep abandon ${a.slug}\`.`);
       }
       if (!r.selection || !r.problem) {
-        L.push('Nothing left to serve with these filters. Try another difficulty or topic.');
+        L.push(o.review ? 'No reviews due.' : 'Nothing left to serve with these filters. Try another difficulty or topic.');
         return L;
       }
       const s = r.selection;
@@ -266,6 +271,7 @@ program
       `Timer started at ${attempt.startedAt.slice(11, 19)} UTC · hints used ${attempt.hintsUsed}`,
       `Editor: ${editorUrl(slug)}`,
       `Files: ${rel(files.dir)} — ${files.generated ? 'generated' : 'NOT generated yet: write Problem.md, Solution.java, tests.json'}`,
+      ...(files.generated ? [testsLine(testsStatus(slug))] : []),
       probe
         ? `Probe this attempt: #${probe.weakness.id} [${probe.weakness.area ?? 'no area'}] ${probe.weakness.description} (${probe.reason}) — ` +
           'if this problem can\'t test it, pick another active weakness it can, or skip'
@@ -303,8 +309,42 @@ program
   .option('--solution <file>', 'run this file as Solution.java instead (verify tests against a private reference; nothing is saved)')
   .action(async (slug, o) => {
     const r = await runProblemTests(db(), cfg, slug, { solutionFile: o.solution });
-    out(r, () => formatRunResult(r));
+    const st = testsStatus(slug);
+    out(r, () => [
+      ...formatRunResult(r),
+      ...(o.solution ? [] : [compareToReference(r, st.state === 'verified' ? st.verified : undefined), st.state === 'verified' ? null : testsLine(st)]),
+    ].filter((l): l is string => !!l));
     if (!r.allPassed) process.exitCode = 2;
+  });
+
+/** One line on whether a problem's tests were proven by `verify-tests`. */
+function testsLine(st: TestsStatus): string {
+  if (st.state === 'verified') return `Tests: verified ${st.verified.at.slice(0, 10)} (reference passes, ${st.verified.mutants} mutants caught)`;
+  if (st.state === 'stale') return 'Tests: verification STALE (tests.json, a helper class or the harness changed): run `prep verify-tests` again';
+  return 'Tests: NOT verified: a pass is not proof yet; run `prep verify-tests` (docs/problem-generation.md step 6)';
+}
+
+// ---------------- verify-tests ----------------
+program
+  .command('verify-tests <slug>')
+  .description(`prove the tests: the reference must pass and each of ${MIN_MUTANTS}+ mutants (buggy versions) must fail; records it in meta.json`)
+  .requiredOption('--ref <file>', 'private reference solution (outside the repo)')
+  .requiredOption('--mutant <file...>', 'plausible buggy versions of the reference, each must fail at least one case')
+  .action(async (slug, o) => {
+    const r = await verifyTests(db(), cfg, slug, { reference: o.ref, mutants: o.mutant });
+    out(r, () => [
+      `Reference: ${r.reference.compiled ? `${r.reference.passed}/${r.reference.total} passed` : 'COMPILE ERROR'}${r.reference.allPassed ? '' : ' (must pass every case)'}`,
+      ...(r.reference.allPassed ? [] : formatRunResult(r.reference).slice(1)),
+      ...r.mutants.map(
+        (m) =>
+          `  ${m.killedBy ? '✓ caught' : m.compiled ? '✗ SURVIVED' : '✗ does not compile'}  ${path.basename(m.file)}` +
+          (m.killedBy ? ` by #${m.killedBy.index + 1} ${m.killedBy.name} (${m.killedBy.status})` : ''),
+      ),
+      r.ok
+        ? `VERIFIED: recorded in problems/${slug}/meta.json`
+        : 'NOT verified: fix the reference, or add a case that catches each surviving mutant (if no case can, the checker is at fault: report a harness bug)',
+    ]);
+    if (!r.ok) process.exitCode = 2;
   });
 
 // ---------------- scaffold ----------------

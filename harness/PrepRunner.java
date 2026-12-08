@@ -22,6 +22,11 @@ import java.util.concurrent.*;
  * Argument types come from the Java method signature via reflection; JSON values are converted:
  *   ListNode <- [1,2,3] or {"list":[3,2,0,-4],"pos":1} (cycle)   TreeNode <- level order [3,9,20,null,null,15,7]
  *   char <- "a"   char[][] <- [["1","0"],...]   Node (graph) <- adjacency list   Node (random) <- [[7,null],[13,0]]
+ *
+ * Optional: "freshCopy": true (spec) fails a result that reuses any ListNode/TreeNode/Node of the input (copy
+ * problems); "nodeRefs": [1, 2] (spec) passes those TreeNode arguments, written as [v], as the node with value v
+ * inside argument 0's tree (LCA: solutions may compare nodes by identity); "timeoutMs": n (case) overrides the
+ * time limit for that case.
  */
 public class PrepRunner {
     static final double EPS = 1e-5;
@@ -63,12 +68,13 @@ public class PrepRunner {
                     throw new RuntimeException(t);
                 }
             });
+            long caseTimeoutMs = c.get("timeoutMs") instanceof Number ? ((Number) c.get("timeoutMs")).longValue() : timeoutMs;
             Thread t = new Thread(null, task, "case-" + i, 512L * 1024 * 1024);
             t.setDaemon(true);
             long start = System.nanoTime();
             t.start();
             try {
-                Object[] res = task.get(timeoutMs, TimeUnit.MILLISECONDS);
+                Object[] res = task.get(caseTimeoutMs, TimeUnit.MILLISECONDS);
                 Object actual = res[0];
                 long nanos = (Long) res[1];
                 r.put("timeMs", round2(nanos / 1e6));
@@ -86,8 +92,8 @@ public class PrepRunner {
                 }
             } catch (TimeoutException e) {
                 r.put("status", "timeout");
-                r.put("timeMs", (double) timeoutMs);
-                r.put("error", "Time limit exceeded (" + timeoutMs + " ms) — infinite loop or too slow?");
+                r.put("timeMs", (double) caseTimeoutMs);
+                r.put("error", "Time limit exceeded (" + caseTimeoutMs + " ms) — infinite loop or too slow?");
                 stopQuietly(t);
             } catch (ExecutionException e) {
                 Throwable cause = unwrap(e.getCause());
@@ -120,6 +126,13 @@ public class PrepRunner {
         Type[] types = m.getGenericParameterTypes();
         Object[] args = new Object[types.length];
         for (int i = 0; i < types.length; i++) args[i] = toJava(input.get(i), types[i]);
+        if (spec.get("nodeRefs") != null) {
+            for (Object ix : asList(spec.get("nodeRefs"))) {
+                int i = ((Number) ix).intValue();
+                if (args[i] != null) args[i] = findTreeNode((TreeNode) args[0], ((TreeNode) args[i]).val);
+            }
+        }
+        Set<Object> inputNodes = Boolean.TRUE.equals(spec.get("freshCopy")) ? reachableNodes(args) : null;
 
         long start = System.nanoTime();
         Object ret;
@@ -129,6 +142,8 @@ public class PrepRunner {
             throw e.getCause();
         }
         long nanos = System.nanoTime() - start;
+        if (inputNodes != null && !Collections.disjoint(inputNodes, reachableNodes(new Object[] {ret})))
+            return new Object[] {"result reuses node objects from the input: it must be a new copy", nanos};
 
         Object inPlace = spec.get("inPlace");
         Object actual = inPlace != null
@@ -460,13 +475,15 @@ public class PrepRunner {
         }
         if (v instanceof TreeNode) {
             List<Object> out = new ArrayList<>();
-            Deque<TreeNode> q = new ArrayDeque<>();
+            Set<TreeNode> seenTree = Collections.newSetFromMap(new IdentityHashMap<>());
             List<TreeNode> level = new ArrayList<>();
             level.add((TreeNode) v);
             while (!level.isEmpty()) {
                 List<TreeNode> next = new ArrayList<>();
                 for (TreeNode n : level) {
                     if (n == null) { out.add(null); continue; }
+                    // a shared subtree or a cycle is not a tree, even if its level order looks right
+                    if (!seenTree.add(n)) return "tree has a node reached twice (shared subtree or cycle)";
                     out.add((long) n.val);
                     next.add(n.left);
                     next.add(n.right);
@@ -479,6 +496,50 @@ public class PrepRunner {
         }
         if (v.getClass().getSimpleName().equals("Node")) return canonNode(v);
         return String.valueOf(v);
+    }
+
+    static TreeNode findTreeNode(TreeNode root, int val) {
+        Deque<TreeNode> q = new ArrayDeque<>();
+        if (root != null) q.add(root);
+        while (!q.isEmpty()) {
+            TreeNode n = q.poll();
+            if (n.val == val) return n;
+            if (n.left != null) q.add(n.left);
+            if (n.right != null) q.add(n.right);
+        }
+        throw new IllegalArgumentException("nodeRefs: no node with value " + val + " in the tree");
+    }
+
+    static boolean isNodeClass(Class<?> c) {
+        String n = c.getSimpleName();
+        return n.equals("ListNode") || n.equals("TreeNode") || n.equals("Node");
+    }
+
+    /** Every ListNode/TreeNode/Node object reachable from the given values, by identity. */
+    static Set<Object> reachableNodes(Object[] roots) {
+        Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        Deque<Object> stack = new ArrayDeque<>();
+        for (Object r : roots) if (r != null) stack.push(r);
+        try {
+            while (!stack.isEmpty()) {
+                Object o = stack.pop();
+                if (o instanceof Iterable) { for (Object e : (Iterable<?>) o) if (e != null) stack.push(e); continue; }
+                if (o.getClass().isArray() && !o.getClass().getComponentType().isPrimitive()) {
+                    for (int i = 0; i < Array.getLength(o); i++) { Object e = Array.get(o, i); if (e != null) stack.push(e); }
+                    continue;
+                }
+                if (!isNodeClass(o.getClass()) || !seen.add(o)) continue;
+                for (Field f : o.getClass().getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
+                    f.setAccessible(true);
+                    Object v = f.get(o);
+                    if (v != null) stack.push(v);
+                }
+            }
+        } catch (IllegalAccessException e) {
+            throw new RuntimeException(e);
+        }
+        return seen;
     }
 
     static Object canonNode(Object start) {
@@ -501,7 +562,9 @@ public class PrepRunner {
                         adj.add((long) val.getInt(m));
                         if (seen.add(m)) q.add(m);
                     }
-                    byVal.put(val.getInt(n), adj);
+                    // a clone that copies a node twice must fail, not be merged by value
+                    if (byVal.put(val.getInt(n), adj) != null)
+                        return "graph has more than one node object with val " + val.getInt(n);
                 }
                 return new ArrayList<>(byVal.values());
             }

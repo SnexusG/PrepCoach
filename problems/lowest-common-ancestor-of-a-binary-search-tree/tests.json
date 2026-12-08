@@ -1,5 +1,6 @@
 {
 "method": "lowestCommonAncestor",
+"nodeRefs": [1, 2],
 "compare": "checker",
 "cases": [
 {"name":"siblings under a child","input":[[8,4,12,2,6,10,14],[2],[6]],"expected":4},

@@ -40,7 +40,7 @@ export interface RunResult {
 }
 
 export interface RunOptions {
-  /** Run this file as Solution.java instead of the problem's own (used to verify tests against a private reference). */
+  /** Run this file instead of the problem's class under test (Solution.java, or the design class): a private reference or mutant. */
   solutionFile?: string;
   timeoutMs?: number;
   harnessDir?: string;
@@ -94,8 +94,9 @@ export async function runJavaTests(problemDir: string, opts: RunOptions = {}): P
   const usedReference = !!opts.solutionFile;
   if (!fs.existsSync(testsFile)) return emptyResult(start, usedReference, `No tests.json in ${problemDir}`);
 
-  const spec = JSON.parse(fs.readFileSync(testsFile, 'utf8')) as { cases: unknown[] };
+  const spec = JSON.parse(fs.readFileSync(testsFile, 'utf8')) as { cases: unknown[]; design?: boolean; className?: string };
   const tests = opts.cases ? { ...spec, cases: opts.cases } : spec;
+  const mainFile = `${mainClass(spec)}.java`;
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'prepcoach-'));
   const buildDir = path.join(work, 'build');
   const srcDir = path.join(work, 'src');
@@ -103,17 +104,18 @@ export async function runJavaTests(problemDir: string, opts: RunOptions = {}): P
   fs.mkdirSync(srcDir);
 
   try {
-    // Sources: harness + problem dir (Solution.java swapped for the reference when given).
+    // Sources: harness + problem dir (the class under test swapped for the reference when given).
     const sources = fs
       .readdirSync(harnessDir)
       .filter((f) => f.endsWith('.java'))
       .map((f) => path.join(harnessDir, f));
     for (const f of fs.readdirSync(problemDir).filter((f) => f.endsWith('.java'))) {
-      if (usedReference && f === 'Solution.java') continue;
+      // the user's code is Solution.java (design problems may put their class there) or <Class>.java
+      if (usedReference && (f === mainFile || f === 'Solution.java')) continue;
       sources.push(path.join(problemDir, f));
     }
     if (opts.solutionFile) {
-      const ref = path.join(srcDir, 'Solution.java');
+      const ref = path.join(srcDir, mainFile);
       fs.copyFileSync(opts.solutionFile, ref);
       sources.push(ref);
     }
@@ -149,7 +151,8 @@ export async function runJavaTests(problemDir: string, opts: RunOptions = {}): P
     const runTests = opts.cases ? path.join(work, 'tests.json') : testsFile;
     if (opts.cases) fs.writeFileSync(runTests, JSON.stringify(tests));
     const resultsFile = path.join(work, 'results.json');
-    const processTimeout = tests.cases.length * (timeoutMs + 500) + 15000;
+    const caseLimits = (tests.cases as { timeoutMs?: unknown }[]).map((c) => (typeof c.timeoutMs === 'number' ? c.timeoutMs : timeoutMs));
+    const processTimeout = caseLimits.reduce((s, t) => s + t + 500, 0) + 15000;
     let stdout = '';
     try {
       const r = await run(javaBin('java'), ['-Dfile.encoding=UTF-8', '-cp', buildDir, 'PrepRunner', runTests, resultsFile, String(timeoutMs)], {
@@ -183,6 +186,13 @@ export async function runJavaTests(problemDir: string, opts: RunOptions = {}): P
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
+}
+
+/** The class the user writes: `className`, else a design problem's constructed class, else Solution. */
+export function mainClass(spec: { design?: boolean; className?: string; cases?: unknown[] }): string {
+  if (spec.className) return spec.className;
+  const ops = (spec.cases?.[0] as { ops?: unknown[] } | undefined)?.ops;
+  return spec.design && typeof ops?.[0] === 'string' ? ops[0] : 'Solution';
 }
 
 const short = (v: unknown, max = 300) => {

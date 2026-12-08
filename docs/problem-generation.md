@@ -14,10 +14,20 @@ Generate a problem's files the first time it is served (`prep next` / `prep star
    `ListNode` / `TreeNode` come from the harness (mention them in a comment). Design problems: just the class.
 5. Write **`tests.json`** — 10–20 cases incl. edge cases: empty input, single element, duplicates, negatives,
    boundaries, and one max-constraint case. Generate big/random cases and their expected values with a script.
-6. **Verify privately:** write a reference solution **outside the repo** (e.g. `%TEMP%/prepcoach-ref/<slug>.java`),
-   run `npx prep run-tests <slug> --solution <that file>`, fix tests until all pass, then delete it with
-   `npx prep ref-clean` (removes `<OS temp>/prepcoach-ref/`).
-   Never show the reference to the user and never save it under the repo.
+6. **Prove the tests, privately.** In `%TEMP%/prepcoach-ref/` (never under the repo, never shown to the user):
+   - a correct **reference** solution, and
+   - **2–3 mutants**: plausible buggy versions of the reference, the mistakes a candidate really makes on this
+     problem. Ideas: off-by-one loop bounds; a missing visited set or marking visited too late; returning or
+     mutating the input instead of copying it; a node created twice; a greedy choice without the sort it needs;
+     integer overflow; ignoring duplicates or negatives; the brute force for the max case.
+
+   Run `npx prep verify-tests <slug> --ref <ref.java> --mutant <m1.java> <m2.java> …`. The reference must pass every
+   case and every mutant must compile and fail at least one. When a mutant survives, add a case that catches it
+   and run again; if no case can (the checker can't see the difference), stop and report a harness bug instead of
+   serving the problem. Success is recorded in `problems/<slug>/meta.json` (`verified`, with a hash of the tests
+   and harness: editing `tests.json` later makes it stale, so verify again). Then `npx prep ref-clean`.
+   For a brute-force mutant that only fails by being slow, tune the max case (size, or its own `timeoutMs`) until it
+   times out while the reference passes comfortably.
 7. Sanity-check that the stub compiles: `npx prep run-tests <slug>` should run (and fail) without a compile error.
 
 ## tests.json format
@@ -39,6 +49,11 @@ Function problems:
   `public static String check(Object input, Object actual, Object expected)` returning `null` on success; it must
   validate properties only, never contain a solution).
 - `inPlace: <param index>` — for `void` methods, compare that argument after the call (e.g. Rotate Image).
+- `freshCopy: true` — copy problems (Clone Graph, Copy List with Random Pointer): a result that reuses any
+  `ListNode`/`TreeNode`/`Node` object of the input fails.
+- `nodeRefs: [1, 2]` — those `TreeNode` parameters, written `[v]`, are passed as the node with value `v` inside
+  argument 0's tree (Lowest Common Ancestor: `p`/`q` must be real tree nodes, as on LeetCode).
+- per case, `timeoutMs: <n>` — overrides the time limit for that case (tune a max case so brute force times out).
 - `className` — defaults to `Solution`.
 
 Design problems (operation sequences, LeetCode style):

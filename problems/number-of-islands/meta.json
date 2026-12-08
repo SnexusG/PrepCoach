@@ -1,0 +1,12 @@
+{
+  "verified": {
+    "at": "2026-12-08T12:38:56.975Z",
+    "mutants": 3,
+    "suiteHash": "fefa71a8dd6cb3e4bd2b3df3129c72f7cbf661af",
+    "refSlowestCase": {
+      "index": 13,
+      "name": "max checkerboard",
+      "ms": 33.95
+    }
+  }
+}

@@ -15,14 +15,14 @@ the whole history with the new constants, run `npx prep backup` and then `npx pr
 | `recencyHalfLife` | 10 | an attempt's weight in its topic rating halves every this many newer attempts in the topic, so improvement shows |
 | `secondaryTopicWeight` | 0.5 | weight of an attempt in its secondary topics' ratings |
 | `reviewWeight` | 0.5 | rating weight of a review attempt |
-| `rubricWeights` | correctness 0.35, timeOptimality 0.12, spaceOptimality 0.08, approach 0.15, codeQuality 0.1, communication 0.1, independence 0.1 | outcome = weighted rubric; **must sum to 1** |
+| `rubricWeights` | correctness 0.25, timeOptimality 0.12, spaceOptimality 0.08, approach 0.15, codeQuality 0.1, communication 0.1, independence 0.2 | outcome = weighted rubric; **must sum to 1** |
 | `partialCorrectnessFactor` | 0.7 | correctness credit when some (not all) tests pass is `passed/total × 0.7` |
 | `nonOptimalCaps` | time 0.5 · space 0.65 | a correct solution that isn't optimal is capped: at most 0.5 when its time complexity is worse than the best known, 0.65 when time is optimal but space isn't. It's also scheduled for review |
 | `failedTestsCap` | 0.5 | when any test fails, the outcome is capped at `0.5 × passed/total`, so code that doesn't work can't score like a solve. The lowest of this, the hint cap and the steering cap applies |
 | `abandonOutcome` | 0 | outcome an abandoned attempt scores in the topic rating: 0 = a full loss against the problem; the problem still stays unsolved and gets no review |
 | `hintCaps` | 1, 0.85, 0.7, 0.5, 0.25 | max outcome after hint level 0–4 (non-increasing, 5 entries) |
 | `hintNames` | none, nudge, pattern, approach, full solution | display names of hint levels |
-| `steeringCapFloor` | 0.4 | caps the outcome when the tutor steered you to the solution without formal hints: max outcome = `0.4 + 0.6 × independence` (tutor-scored), so heavy steering (0.5) caps like a pattern hint (0.7). The lower of this and the hint cap applies |
+| `steeringCapFloor` | 0.2 | caps the outcome when the tutor steered you to the solution without formal hints: max outcome = `0.2 + 0.8 × independence` (tutor-scored), so heavy steering (0.5) caps at 0.6, between a pattern hint (0.7) and an approach hint (0.5). The lower of this and the hint cap applies |
 | `confidence.lowAttempts` / `fullAttempts` / `minWeight` | 3 / 10 / 0.1 | topics with < 3 attempts are flagged low-confidence; confidence ramps from 0.1 to 1 at 10 attempts (shown on the dashboard) |
 | `labels` | Beginner 0 · Developing 1200 · Interview-ready 1400 · Strong 1600 · Expert 1800 | rating levels (ascending `min`), each with an optional one-line `meaning` shown on the dashboard's level scale |
 
@@ -45,7 +45,6 @@ rating measures readiness across the whole track, not only the topics you've pra
 ## `selection`
 | Key | Default | Meaning |
 |---|---|---|
-| `maxReviewsPerSession` | 1 | due reviews served per session before new problems (`prep next --more-reviews` overrides) |
 | `stretch` | 100 | in the chosen topic, serve the problem rated closest to the topic rating + 100: easies while a topic is below ~1250, mediums around 1250–1550, hards above (a stretch you can usually win) |
 | `interleave` | 2 | don't serve the topic of either of the last 2 attempts while another topic has problems left, so practice is mixed as in a real interview |
 

@@ -1,0 +1,12 @@
+{
+  "verified": {
+    "at": "2026-12-08T12:39:32.976Z",
+    "mutants": 3,
+    "suiteHash": "1e117bb2e175f5a201a721724825b853e479ebdb",
+    "refSlowestCase": {
+      "index": 0,
+      "name": "example valid",
+      "ms": 8.12
+    }
+  }
+}
