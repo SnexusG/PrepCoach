@@ -9,7 +9,8 @@ Start a tutoring session.
 2. Greet the user with a **3–4 line status**, no more:
    - overall DSA rating + label + 7-day trend, and the readiness forecast (next level and when, from the context);
    - the 2–3 weakest attempted topics (flag low confidence), and the most important active weakness;
-   - reviews due today, and any open or abandoned-unsolved problem.
+   - reviews due today (mention them only; they're a separate mode the user starts by asking for reviews), and
+     any open or abandoned-unsolved problem.
    On a brand-new profile, say so in one line instead.
 3. Problems are picked for readiness from the whole catalog, at a difficulty matched to the user's rating, so
    there's nothing to confirm. If the user asked for a focus in the arguments (`$ARGUMENTS`), remember it for

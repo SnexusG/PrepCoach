@@ -5,9 +5,10 @@ import { Link, useParams } from 'react-router-dom';
 import remarkGfm from 'remark-gfm';
 import { api, ApiError, type Attempt, type Meta, type ProblemData, type RunResult } from '../api';
 import NavBar from '../components/NavBar';
-import CustomTests, { type CustomCase } from '../components/CustomTests';
+import CustomTests, { type CustomCase, type CustomTestsHandle } from '../components/CustomTests';
 import ResultsPanel from '../components/ResultsPanel';
 import TutorPanel from '../components/TutorPanel';
+import { useTutor } from '../tutor/TutorContext';
 
 type MonacoEditor = Parameters<OnMount>[0];
 type Monaco = Parameters<OnMount>[1];
@@ -112,6 +113,7 @@ export default function ProblemPage() {
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
   const [tab, setTab] = useState<'tests' | 'custom'>('tests');
+  const tutor = useTutor();
   const [customResult, setCustomResult] = useState<RunResult | null>(null);
   useEffect(() => setCustomResult(null), [slug]);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
@@ -266,8 +268,11 @@ export default function ProblemPage() {
     [save, slug],
   );
 
-  const runRef = useRef(runTests);
-  runRef.current = runTests;
+  const customRef = useRef<CustomTestsHandle>(null);
+  /** Runs what the open results tab shows: the test cases or the custom input. */
+  const runActive = () => (tab === 'custom' ? customRef.current?.run() : void runTests());
+  const runRef = useRef(runActive);
+  runRef.current = runActive;
   const saveRef = useRef(save);
   saveRef.current = save;
 
@@ -340,6 +345,7 @@ export default function ProblemPage() {
   if (loadError) return <div className="page-msg">Couldn’t load “{slug}”: {loadError}. <Link to="/">Home</Link></div>;
   if (!data) return <div className="page-msg">Loading…</div>;
   const { problem } = data;
+  const tutorBusy = tutor.state === 'thinking' || tutor.state === 'starting' || !tutor.connected;
 
   return (
     <div className="problem-page">
@@ -355,7 +361,22 @@ export default function ProblemPage() {
           </span>
         )}
         {attempt?.isReview && attempt.status === 'in_progress' && <span className="pill review">review</span>}
+        {data.generated && data.tests !== 'verified' && (
+          <span className="pill hint" title="These tests haven't been proven to catch buggy solutions yet, so a pass may not mean the code is right.">
+            tests {data.tests === 'stale' ? 'changed since verified' : 'unverified'}
+          </span>
+        )}
         <span className="spacer" />
+        {data.generated && attempt && attempt.status !== 'in_progress' && (
+          <button
+            className="small-btn"
+            onClick={() => tutor.send(`/next review ${problem.slug}`)}
+            disabled={tutorBusy}
+            title="Redo this problem as a review, due or not: the tutor holds you to a higher bar"
+          >
+            🔁 Review this problem
+          </button>
+        )}
         <HintPill attempt={attempt} meta={meta} />
         <Timer attempt={attempt} idleGapMin={meta?.idleGapMin ?? 20} />
       </NavBar>
@@ -395,8 +416,8 @@ export default function ProblemPage() {
               <span className={`save-status ${saveStatus}`}>{SAVE_LABEL[saveStatus]}</span>
               <span className="spacer" />
               {notice && <span className="notice">{notice}</span>}
-              <button className="run" onClick={() => void runTests()} disabled={running} title="Ctrl+Enter">
-                {running ? 'Running…' : '▶ Run tests'}
+              <button className="run" onClick={runActive} disabled={running} title="Ctrl+Enter">
+                {running ? 'Running…' : tab === 'custom' ? '▶ Run custom' : '▶ Run tests'}
               </button>
             </div>
             <div className="editor">
@@ -430,7 +451,7 @@ export default function ProblemPage() {
               {tab === 'tests' ? (
                 <ResultsPanel result={result} running={running} />
               ) : (
-                <CustomTests key={slug} slug={slug} format={data.custom} result={customResult} running={running} onRun={(c) => void runCustom(c)} />
+                <CustomTests ref={customRef} key={slug} slug={slug} format={data.custom} result={customResult} running={running} onRun={(c) => void runCustom(c)} />
               )}
             </div>
           </section>

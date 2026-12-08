@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { forwardRef, useImperativeHandle, useState } from 'react';
 import type { RunResult } from '../api';
 import ResultsPanel from './ResultsPanel';
 
@@ -61,19 +61,21 @@ const load = (slug: string) => {
   }
 };
 
-export default function CustomTests({
-  slug,
-  format,
-  result,
-  running,
-  onRun,
-}: {
-  slug: string;
-  format: { design: boolean; sample: string } | null;
-  result: RunResult | null;
-  running: boolean;
-  onRun: (cases: CustomCase[]) => void;
-}) {
+/** The page's Run button (and Ctrl+Enter in the editor) runs the custom cases through this. */
+export interface CustomTestsHandle {
+  run: () => void;
+}
+
+const CustomTests = forwardRef<
+  CustomTestsHandle,
+  {
+    slug: string;
+    format: { design: boolean; sample: string } | null;
+    result: RunResult | null;
+    running: boolean;
+    onRun: (cases: CustomCase[]) => void;
+  }
+>(function CustomTests({ slug, format, result, running, onRun }, ref) {
   const [text, setText] = useState(() => load(slug) ?? format?.sample ?? '');
   const [error, setError] = useState<string | null>(null);
 
@@ -87,6 +89,7 @@ export default function CustomTests({
   };
 
   const run = () => {
+    if (!format) return;
     try {
       const cases = parseCustomCases(text, !!format?.design);
       setError(null);
@@ -95,6 +98,7 @@ export default function CustomTests({
       setError((e as Error).message);
     }
   };
+  useImperativeHandle(ref, () => ({ run }));
 
   if (!format) return <div className="results-empty">Custom cases need the problem's tests.json — it hasn't been generated yet.</div>;
 
@@ -124,13 +128,12 @@ export default function CustomTests({
           <button onClick={() => change(format.sample)} title="Replace with the first example case">
             Reset
           </button>
-          <button className="run" onClick={run} disabled={running} title="Ctrl+Enter in the box">
-            {running ? 'Running…' : '▶ Run custom'}
-          </button>
         </div>
         {error && <div className="custom-error">{error}</div>}
       </div>
       <ResultsPanel result={result} running={running} emptyText="Type your own inputs above and press Run custom." />
     </div>
   );
-}
+});
+
+export default CustomTests;

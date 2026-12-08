@@ -8,6 +8,7 @@ import { useTutor, type TranscriptEntry } from '../tutor/TutorContext';
 const ACTIONS: { label: string; cmd: string; title: string; href?: string }[] = [
   { label: 'Start session', cmd: '/prep-start', title: 'Status, then a warm-up drill or the first problem' },
   { label: 'Next problem', cmd: '/next', title: 'Serve the next problem' },
+  { label: 'Review', cmd: '/next review', title: 'Review mode: serve the oldest due review' },
   { label: 'Hint', cmd: '/hint', title: 'Tiered hint — cost is announced first' },
   { label: 'Submit', cmd: '/submit', title: 'Interviewer review and record the attempt' },
   { label: 'Drill', cmd: '/drill', href: '/drill', title: 'Open the drill page: quick questions on one of your weaknesses' },

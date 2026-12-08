@@ -41,14 +41,13 @@ export interface SelectionInput {
   topicStats: TopicStat[];
   /** Sorted by due date, oldest first. */
   dueReviews: DueReview[];
-  reviewsServedThisSession: number;
   /** Problems not to serve now (e.g. abandoned earlier this session). */
   excludeSlugs: string[];
   /** Topics of the latest finished attempts, newest first: the next problem avoids repeating them. */
   recentTopics: string[];
   filter?: { topic?: string; difficulty?: Difficulty };
-  /** Allow reviews beyond the per-session cap ("give me more reviews"). */
-  extraReviews?: boolean;
+  /** Review mode: serve only due reviews (null when none is due). Without it, reviews are never served. */
+  review?: boolean;
 }
 
 /** review = spaced repetition; skill = picked for readiness; requested = the user asked for a topic. */
@@ -75,7 +74,7 @@ function abandonedNote(p: ProblemInfo): string {
 
 /**
  * Picks the next problem for skill, not for a list:
- * 1. a due spaced-repetition review (capped per session);
+ * 1. in review mode only, the oldest due spaced-repetition review (and nothing else);
  * 2. otherwise the topic whose improvement would raise overall readiness most — interview frequency × the gap
  *    between its rating and the top level — skipping the topics of the last `selection.interleave` attempts so
  *    practice is mixed, as in a real interview;
@@ -108,14 +107,14 @@ export function selectNext(input: SelectionInput, cfg: PrepConfig): Selection | 
       .sort((a, b) => Math.abs(a.rating - aim) - Math.abs(b.rating - aim) || a.order - b.order)[0];
   };
 
-  // 1. Due spaced-repetition reviews (capped per session, skipped when a topic is requested).
-  const reviewCapOk = input.extraReviews || input.reviewsServedThisSession < cfg.selection.maxReviewsPerSession;
-  if (!input.filter?.topic && reviewCapOk) {
+  // 1. Review mode: only due spaced-repetition reviews, oldest first. Outside it reviews are never served.
+  if (input.review) {
     for (const r of input.dueReviews) {
       const p = bySlug.get(r.slug);
-      if (!p || exclude.has(p.slug)) continue;
+      if (!p || exclude.has(p.slug) || (input.filter?.topic && p.topic !== input.filter.topic)) continue;
       return finish(p, 'review', `Spaced-repetition review due since ${r.dueDate}.`);
     }
+    return null;
   }
 
   // Explicit topic request.

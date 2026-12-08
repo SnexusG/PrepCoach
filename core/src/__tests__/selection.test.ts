@@ -35,7 +35,6 @@ const base = (over: Partial<SelectionInput> = {}): SelectionInput => ({
   problems,
   topicStats: Object.keys(FREQ).map((t) => stat(t)),
   dueReviews: [],
-  reviewsServedThisSession: 0,
   excludeSlugs: [],
   recentTopics: [],
   ...over,
@@ -48,14 +47,11 @@ describe('selectNext', () => {
     expect(s.reason).not.toContain('Arrays');
   });
 
-  it('serves a due review first, at most once per session', () => {
+  it('serves due reviews only in review mode', () => {
     const due = { dueReviews: [{ slug: '3sum', dueDate: '2026-11-07' }] };
-    const first = selectNext(base(due), cfg)!;
-    expect(first).toMatchObject({ slug: '3sum', kind: 'review', isReview: true });
-    const second = selectNext(base({ ...due, reviewsServedThisSession: 1 }), cfg)!;
-    expect(second.kind).not.toBe('review');
-    const more = selectNext(base({ ...due, reviewsServedThisSession: 1, extraReviews: true }), cfg)!;
-    expect(more.kind).toBe('review');
+    expect(selectNext(base(due), cfg)!.kind).not.toBe('review');
+    expect(selectNext(base({ ...due, review: true }), cfg)).toMatchObject({ slug: '3sum', kind: 'review', isReview: true });
+    expect(selectNext(base({ review: true }), cfg)).toBeNull();
   });
 
   it('targets the topic with the most readiness to gain: frequency × gap to the top level', () => {

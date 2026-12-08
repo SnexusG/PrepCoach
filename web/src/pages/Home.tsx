@@ -64,6 +64,16 @@ function DsaCard({ data }: { data: Dashboard | null }) {
               {secondary.label}
             </button>
           )}
+          {!open && !!data?.stats.reviews.due && (
+            <button
+              className="ghost"
+              onClick={() => go('/next review', false)}
+              disabled={busy || !t.connected}
+              title="Review mode: the tutor serves your oldest due review"
+            >
+              🔁 Review · {data.stats.reviews.due} due
+            </button>
+          )}
           {!open && (data?.stats.weaknesses.active ?? 0) + (data?.stats.weaknesses.improving ?? 0) > 0 && (
             <button
               className="ghost"

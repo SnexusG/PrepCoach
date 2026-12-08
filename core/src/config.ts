@@ -61,7 +61,6 @@ export interface PrepConfig {
     graduateAfterCleanReviews: number;
   };
   selection: {
-    maxReviewsPerSession: number;
     /** Serve the problem rated closest to the topic rating + this (a stretch you can usually win). */
     stretch: number;
     /** Don't serve the topic of any of the last this-many attempts while another topic has problems left. */

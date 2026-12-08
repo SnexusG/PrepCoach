@@ -62,17 +62,14 @@ describe('next + sessions', () => {
     expect(n.reason).toMatch(/abandoned/);
   });
 
-  it('serves at most one due review per session', () => {
+  it('serves due reviews only in review mode', () => {
     const past = new Date(2026, 9, 1);
     startAttempt(db, 'two-sum', { now: past });
     recordTestRun(db, 'two-sum', 10, 10, past);
     recordAttempt(db, cfg, { slug: 'two-sum', rubric: { ...perfect, approach: 0.3 }, now: past }); // struggled → due 2026-10-08
     startSession(db, 'dsa', now);
-    const first = nextProblem(db, cfg, { now }).selection!;
-    expect(first).toMatchObject({ slug: 'two-sum', isReview: true });
-    startAttempt(db, 'two-sum', { isReview: true, now });
-    abandonAttempt(db, cfg, 'two-sum', { now });
     expect(nextProblem(db, cfg, { now }).selection!.isReview).toBe(false);
+    expect(nextProblem(db, cfg, { now, review: true }).selection).toMatchObject({ slug: 'two-sum', isReview: true });
   });
 });
 

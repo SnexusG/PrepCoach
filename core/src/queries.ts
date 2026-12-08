@@ -202,7 +202,8 @@ export interface NextOptions {
   difficulty?: Difficulty;
   /** Restrict to one sheet's problems (a collection) instead of the whole catalog. */
   sheet?: string;
-  moreReviews?: boolean;
+  /** Review mode: serve the oldest due review instead of a new problem. */
+  review?: boolean;
   now?: Date;
 }
 
@@ -254,11 +255,10 @@ export function nextProblem(db: DB, cfg: PrepConfig, opts: NextOptions = {}): Ne
       problems,
       topicStats,
       dueReviews,
-      reviewsServedThisSession: session?.reviewsServed ?? 0,
       excludeSlugs,
       recentTopics: recentTopics(db, prefs.track),
       filter: { topic: opts.topic, difficulty: opts.difficulty },
-      extraReviews: opts.moreReviews,
+      review: opts.review,
     },
     cfg,
   );

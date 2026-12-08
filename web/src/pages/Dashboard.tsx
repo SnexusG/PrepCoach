@@ -324,6 +324,8 @@ function Weaknesses({ data }: { data: DashData }) {
 }
 
 function Reviews({ data }: { data: DashData }) {
+  const t = useTutor();
+  const busy = t.state === 'thinking' || t.state === 'starting' || !t.connected;
   return (
     <section className="card">
       <div className="card-head">
@@ -343,6 +345,9 @@ function Reviews({ data }: { data: DashData }) {
             <span className="muted small">
               {r.topic} · last {Math.round(r.lastOutcome * 100)}%{r.reason ? ` · struggled: ${r.reason}` : ''}
             </span>
+            <button className="small-btn" onClick={() => t.send(`/next review ${r.slug}`)} disabled={busy} title="Start this review with the tutor, due or not">
+              Review
+            </button>
           </li>
         ))}
       </ul>

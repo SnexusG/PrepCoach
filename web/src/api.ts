@@ -63,6 +63,8 @@ export interface ProblemData extends ProblemState {
   statement: string | null;
   solution: string | null;
   lastResults: RunResult | null;
+  /** Whether `prep verify-tests` proved the tests (reference passes, mutants fail) against the current files. */
+  tests: 'verified' | 'unverified' | 'stale' | 'none';
   /** How to type custom cases (first test case as a sample line); null until tests.json exists. */
   custom: { design: boolean; sample: string } | null;
 }
