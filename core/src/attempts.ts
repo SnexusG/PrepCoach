@@ -179,6 +179,33 @@ export function abandonAttempt(db: DB, cfg: PrepConfig, slug: string, opts: { su
   })();
 }
 
+/** Untouched = opened but no code edit, test run, hint or tutor message yet: only such an attempt can be discarded. */
+export function isUntouched(db: DB, a: AttemptRow): boolean {
+  if (a.status !== 'in_progress' || a.hintsUsed > 0 || a.lastRunAt) return false;
+  return !db
+    .prepare(`SELECT 1 FROM attempt_activity WHERE attempt_id = ? AND kind IN ('edit', 'run', 'hint', 'tutor') LIMIT 1`)
+    .get(a.id);
+}
+
+/**
+ * Discard: deletes an untouched open attempt as if it was never started (an accidental start). Ratings, history and
+ * review due dates are unchanged. Anything with work in it must be submitted or abandoned instead.
+ */
+export function discardAttempt(db: DB, slug: string): AttemptRow {
+  const a = requireOpenAttempt(db, slug);
+  if (!isUntouched(db, a)) {
+    throw new Error(`Attempt #${a.id} on ${slug} already has work in it (edits, test runs, hints or tutor messages): submit or abandon it.`);
+  }
+  db.transaction(() => {
+    db.prepare('DELETE FROM attempt_activity WHERE attempt_id = ?').run(a.id);
+    if (a.isReview && a.sessionId) {
+      db.prepare('UPDATE sessions SET reviews_served = MAX(0, reviews_served - 1) WHERE id = ?').run(a.sessionId);
+    }
+    db.prepare('DELETE FROM attempts WHERE id = ?').run(a.id);
+  })();
+  return a;
+}
+
 export interface TopicRating {
   topicId: number;
   topic: string;

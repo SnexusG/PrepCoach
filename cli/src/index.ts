@@ -13,6 +13,7 @@ import {
   STT_PACKAGES,
   DIFFICULTIES,
   abandonAttempt,
+  discardAttempt,
   activeSession,
   endSession,
   getContext,
@@ -532,6 +533,15 @@ program
       ...a.changes.map((c) => `  ${c.topic}${c.isPrimary ? '' : ' (secondary)'}: ${c.before.toFixed(1)} → ${c.after.toFixed(1)} (${c.delta >= 0 ? '+' : ''}${c.delta.toFixed(1)})`),
       `  Overall: ${a.overallBefore.toFixed(1)} → ${a.overallAfter.toFixed(1)}`,
     ]);
+  });
+
+// ---------------- discard ----------------
+program
+  .command('discard <slug>')
+  .description('discard an untouched open attempt (started by mistake): no rating change, as if it was never started')
+  .action((slug) => {
+    const a = discardAttempt(db(), slug);
+    out(a, () => [`Discarded attempt #${a.id} on ${slug}: nothing recorded, ratings unchanged.${a.isReview ? ' The review is still due.' : ''}`]);
   });
 
 // ---------------- weakness ----------------

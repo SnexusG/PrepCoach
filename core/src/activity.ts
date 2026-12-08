@@ -40,11 +40,14 @@ function openAttemptFor(db: DB, slug: string | null): OpenRef | undefined {
   return (slug ? db.prepare(sql).get(slug) : db.prepare(sql).get()) as OpenRef | undefined;
 }
 
-/** Inserts an event for an attempt, skipping it if the attempt already has one within the throttle window. */
+/**
+ * Inserts an event for an attempt, skipping it if the attempt already has one of the same kind within the throttle
+ * window. Per kind, so a focus heartbeat never hides the first edit or run (discardAttempt relies on seeing them).
+ */
 export function logActivity(db: DB, attemptId: number, kind: ActivityKind, at: Date = new Date()): void {
   const last = db
-    .prepare('SELECT at FROM attempt_activity WHERE attempt_id = ? ORDER BY at DESC LIMIT 1')
-    .get(attemptId) as { at: string } | undefined;
+    .prepare('SELECT at FROM attempt_activity WHERE attempt_id = ? AND kind = ? ORDER BY at DESC LIMIT 1')
+    .get(attemptId, kind) as { at: string } | undefined;
   const always = kind === 'start' || kind === 'finish';
   if (!always && last && Math.abs(at.getTime() - Date.parse(last.at)) < THROTTLE_MS) return;
   db.prepare('INSERT INTO attempt_activity (attempt_id, kind, at) VALUES (?, ?, ?)').run(attemptId, kind, at.toISOString());

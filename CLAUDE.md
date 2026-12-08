@@ -191,6 +191,7 @@ record-attempt <slug> --rubric "timeOptimality=1,spaceOptimality=1,approach=0.8,
     [--probe ID]   (the weakness you tested on purpose; pass its --seen/--handled too)
     --summary "…"
 abandon <slug> --summary "…"
+discard <slug>                           untouched open attempt started by mistake: deleted, no rating change
 weakness list [--all] · weakness areas · weakness focus [--drill] [--area <a>] [--exclude <id>]
 weakness merge <ids…> --into <id> [--description "…"] [--area <area>]
 drill record <weaknessId> --score 4/5 [--note "what they missed"]   (practice; doesn't change weakness status)

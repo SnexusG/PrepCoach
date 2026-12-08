@@ -1,8 +1,8 @@
 import Editor, { type OnMount } from '@monaco-editor/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Play, RotateCcw, Timer as TimerIcon } from 'lucide-react';
+import { Play, RotateCcw, Timer as TimerIcon, X } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import remarkGfm from 'remark-gfm';
 import { api, ApiError, type Attempt, type Meta, type ProblemData, type RunResult } from '../api';
 import NavBar from '../components/NavBar';
@@ -115,6 +115,7 @@ export default function ProblemPage() {
   const [runError, setRunError] = useState<string | null>(null);
   const [tab, setTab] = useState<'tests' | 'custom'>('tests');
   const tutor = useTutor();
+  const navigate = useNavigate();
   const [customResult, setCustomResult] = useState<RunResult | null>(null);
   useEffect(() => setCustomResult(null), [slug]);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
@@ -247,6 +248,15 @@ export default function ProblemPage() {
     }
   }, [save, slug]);
 
+  const discard = useCallback(async () => {
+    try {
+      await api.discard(slug);
+      navigate('/');
+    } catch (e) {
+      setNotice((e as Error).message);
+    }
+  }, [slug, navigate]);
+
   // Custom cases: same save-then-run flow, but nothing is saved server-side or counted toward the attempt.
   const runCustom = useCallback(
     async (cases: CustomCase[]) => {
@@ -376,6 +386,15 @@ export default function ProblemPage() {
             title="Redo this problem as a review, due or not: the tutor holds you to a higher bar"
           >
             <RotateCcw size={14} strokeWidth={1.5} /> Review this problem
+          </button>
+        )}
+        {attempt?.status === 'in_progress' && attempt.discardable && (
+          <button
+            className="small-btn"
+            onClick={discard}
+            title="Started this by mistake? Discard it: nothing is recorded and your rating doesn't change. Only possible before you edit code, run tests, take a hint or talk to the tutor."
+          >
+            <X size={14} strokeWidth={1.5} /> Discard
           </button>
         )}
         <HintPill attempt={attempt} meta={meta} />

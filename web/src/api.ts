@@ -21,6 +21,8 @@ export interface Attempt {
   /** Working time (breaks excluded); null for attempts from before tracking. Open attempts: up to lastActivityAt. */
   activeTimeSec: number | null;
   lastActivityAt?: string;
+  /** Open attempt with no edits, runs, hints or tutor messages yet: it can be discarded without a rating change. */
+  discardable?: boolean;
   hintsUsed: number;
   outcomeScore: number | null;
 }
@@ -109,6 +111,7 @@ export const api = {
   runCustom: (slug: string, cases: unknown[]) =>
     call<{ result: RunResult }>(`${p(slug)}/run-custom`, { method: 'POST', body: JSON.stringify({ cases }) }),
   activity: (slug: string) => call<{ recorded: boolean }>(`${p(slug)}/activity`, { method: 'POST', body: '{}' }),
+  discard: (slug: string) => call<ProblemState>(`${p(slug)}/discard`, { method: 'POST', body: '{}' }),
 };
 
 // ---------------- dashboard & history ----------------

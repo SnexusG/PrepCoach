@@ -5,6 +5,7 @@ import { openDb, seed, topicId, type DB } from '../db';
 import {
   abandonAttempt,
   computeOverallRating,
+  discardAttempt,
   getAttempt,
   problemStatuses,
   pruneReviewQueue,
@@ -15,6 +16,7 @@ import {
   startAttempt,
   topicRatings,
 } from '../attempts';
+import { recordActivity } from '../activity';
 import { focusWeakness, getWeakness, listDrills, listWeaknesses, mergeWeaknesses, recordDrill, updateWeakness } from '../weaknesses';
 import { weaknessesWithExamples } from '../queries';
 
@@ -218,6 +220,28 @@ describe('abandonAttempt', () => {
     const st = problemStatuses(db, { sheet: 'neetcode150' }).find((p) => p.slug === 'number-of-islands')!;
     expect(st.status).toBe('abandoned');
     expect(st.lastAbandonedAt).toBe(t1.toISOString());
+  });
+});
+
+describe('discardAttempt', () => {
+  it('deletes an untouched attempt without touching ratings', () => {
+    startAttempt(db, 'number-of-islands', { now: t0 });
+    recordActivity(db, 'number-of-islands', 'focus', new Date(t0.getTime() + 5000));
+    discardAttempt(db, 'number-of-islands');
+    expect(db.prepare('SELECT COUNT(*) AS n FROM attempts').get()).toEqual({ n: 0 });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM attempt_activity').get()).toEqual({ n: 0 });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM rating_history').get()).toEqual({ n: 0 });
+    expect(rating('Graphs')).toMatchObject({ rating: 1200, attempts: 0 });
+  });
+
+  it('refuses once there is work, even an edit right after a focus heartbeat', () => {
+    startAttempt(db, 'number-of-islands', { now: t0 });
+    recordActivity(db, 'number-of-islands', 'focus', new Date(t0.getTime() + 5000));
+    recordActivity(db, 'number-of-islands', 'edit', new Date(t0.getTime() + 6000));
+    expect(() => discardAttempt(db, 'number-of-islands')).toThrow(/submit or abandon/);
+    startAttempt(db, 'two-sum', { now: t0 });
+    recordHint(db, cfg, 'two-sum', 1, t0);
+    expect(() => discardAttempt(db, 'two-sum')).toThrow(/submit or abandon/);
   });
 });
 

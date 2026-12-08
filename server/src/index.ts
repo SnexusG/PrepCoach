@@ -9,7 +9,9 @@ import {
   listAttempts,
   listReviews,
   weaknessesWithExamples,
+  discardAttempt,
   getOpenAttempt,
+  isUntouched,
   getPreference,
   getProblem,
   liveActiveTime,
@@ -73,9 +75,9 @@ function httpError(status: number, message: string) {
 const mtimeOf = (file: string) => (fs.existsSync(file) ? fs.statSync(file).mtimeMs : null);
 const readIf = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
 
-function lastAttempt(slug: string): (AttemptRow & { lastActivityAt?: string }) | null {
+function lastAttempt(slug: string): (AttemptRow & { lastActivityAt?: string; discardable?: boolean }) | null {
   const open = getOpenAttempt(db, slug);
-  if (open) return { ...open, ...liveActiveTime(db, cfg, open.id, open.startedAt) };
+  if (open) return { ...open, ...liveActiveTime(db, cfg, open.id, open.startedAt), discardable: isUntouched(db, open) };
   const r = db
     .prepare(
       `SELECT id, status, is_review AS isReview, started_at AS startedAt, finished_at AS finishedAt,
@@ -189,6 +191,17 @@ app.put('/api/problems/:slug/solution', (req, res) => {
 app.post('/api/problems/:slug/activity', (req, res) => {
   problemFor(req.params.slug);
   res.json({ recorded: recordActivity(db, req.params.slug, 'focus') });
+});
+
+/** Discard an untouched open attempt (an accidental start). No rating change; core refuses once there is work in it. */
+app.post('/api/problems/:slug/discard', (req, res) => {
+  problemFor(req.params.slug);
+  try {
+    discardAttempt(db, req.params.slug);
+  } catch (e) {
+    throw httpError(409, (e as Error).message);
+  }
+  res.json(problemState(req.params.slug));
 });
 
 const running = new Set<string>();

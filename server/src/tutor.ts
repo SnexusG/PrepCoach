@@ -477,6 +477,7 @@ function describeTool(name: string, input: any): string {
         hint: 'logging a hint',
         'record-attempt': 'recording the attempt',
         abandon: 'abandoning the problem',
+        discard: 'discarding the attempt',
         scaffold: 'generating the problem',
         tag: 'tagging the problem',
         stats: 'loading stats',
