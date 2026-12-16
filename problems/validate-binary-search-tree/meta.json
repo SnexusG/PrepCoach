@@ -1,0 +1,16 @@
+{
+  "verified": {
+    "at": "2026-12-16T17:40:44.913Z",
+    "mutants": 3,
+    "suiteHash": "4215d6059c36cea7452bd35645f3dc11f4b685d1",
+    "refSlowestCase": {
+      "index": 24,
+      "name": "max random b 3",
+      "ms": 1.14
+    },
+    "stress": {
+      "cases": 200,
+      "seed": 1
+    }
+  }
+}
