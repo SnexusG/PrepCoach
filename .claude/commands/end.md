@@ -4,7 +4,9 @@ allowed-tools: Bash(npx prep:*)
 ---
 Wrap up the session.
 
-1. If an attempt is still open, ask whether to `/submit` it or `/abandon` it before ending (don't end with it dangling
+1. If an attempt was opened but not worked on (no code, test runs or hints, e.g. started by mistake), run
+   `npx prep discard <slug>` without asking and say it was dropped with no rating change. If it refuses, it has work in it.
+   Otherwise, if an attempt is still open, ask whether to `/submit` it or `/abandon` it before ending (don't end with it dangling
    unless the user insists — it's fine to leave it open to resume next time).
 2. Run `npx prep context` to see this session's attempts and rating changes.
 3. Give **exactly 3 bullet takeaways** from this session (what went well, the main mistake pattern, one insight).

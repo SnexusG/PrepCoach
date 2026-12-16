@@ -392,12 +392,16 @@ app.get('/api/tutor/events', (req, res) => {
   });
 });
 
+/** Tutor messages that run the session rather than work on the problem. */
+const SESSION_COMMAND = /^\/(end|status|next|prep-start|drill|abandon)\b/i;
 app.post('/api/tutor/message', (req, res) => {
   const { text, clientId } = req.body ?? {};
   if (typeof text !== 'string' || !text.trim()) throw httpError(400, 'Body must include "text"');
   if (text.length > 8000) throw httpError(400, 'Message too long');
   tutor.send(text, typeof clientId === 'string' ? clientId : undefined);
-  recordActivity(db, null, 'tutor'); // talking the problem through with the tutor is work on the open attempt
+  // Talking the problem through with the tutor is work on the open attempt. Session commands (/end, /status…) are
+  // not: an attempt started by mistake and left with /end must stay untouched, so `prep discard` can still drop it.
+  if (!SESSION_COMMAND.test(text.trim())) recordActivity(db, null, 'tutor');
   res.json({ ok: true });
 });
 
@@ -453,7 +457,7 @@ app.get('/api/drills', (_req, res) => {
     suggested: focus?.weakness.id ?? null,
     weaknesses: list,
     mixed: { ...drills.status('mixed'), weaknessCount: list.length, questions: drillConfig(cfg).mixedQuestions },
-    reviews: listReviews(db, new Date()), // the whole queue, due first: the Drill page's Reviews tab
+    reviews: listReviews(db, new Date()), // the whole queue, due first: the Warm-up & Revise page's Revision tab
   });
 });
 
