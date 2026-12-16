@@ -95,7 +95,7 @@ const milestone = (id: string, name: string, icon: string, rarity: Rarity, n: nu
 const daysLogged = (id: string, name: string, icon: string, rarity: Rarity, n: number): AchievementDef => ({
   id,
   name,
-  description: `Practise on ${n} different days (gaps allowed)`,
+  description: `Active on ${n} different days (gaps allowed)`,
   icon,
   rarity,
   unlock: (c) => nth(activeDays(c).map((d) => d.first), n),
@@ -240,7 +240,7 @@ export function ACHIEVEMENTS(cfg: PrepConfig): AchievementDef[] {
     {
       id: 'return-of-the-coder',
       name: 'Return of the Coder',
-      description: 'Come back after 7+ days away and practise 3 days in a row',
+      description: 'Come back after 7+ days away and stay active 3 days in a row',
       icon: '🌱',
       rarity: 'common',
       unlock: (c) => {
@@ -254,7 +254,7 @@ export function ACHIEVEMENTS(cfg: PrepConfig): AchievementDef[] {
     {
       id: 'no-ice-needed',
       name: 'No Ice Needed',
-      description: 'Practise 14 days in a row without a streak freeze',
+      description: 'Active 14 days in a row without a streak freeze',
       icon: '☃️',
       rarity: 'rare',
       unlock: (c) => {

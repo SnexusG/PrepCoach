@@ -126,7 +126,7 @@ function Readiness({ data }: { data: Dashboard }) {
         <ol className="rd-steps">
           <li>
             <b>Plan out loud</b>
-            <span>Explain your approach and its complexity before you code, as in a real interview.</span>
+            <span>Explain your approach and its complexity before you code.</span>
           </li>
           <li>
             <b>Code and test</b>
@@ -187,7 +187,7 @@ function Stats({ data }: { data: Dashboard }) {
         sub={weaknesses.active + weaknesses.improving ? `${weaknesses.improving} improving` : 'logged by the tutor from your slips'}
         action={
           weaknesses.active + weaknesses.improving > 0 && (
-            <button className="small-btn" onClick={() => navigate('/drill')} title="Short practice on your weaknesses">
+            <button className="small-btn" onClick={() => navigate('/drill')} title="Short drills on your weaknesses">
               <Zap size={14} strokeWidth={1.5} /> Drill
             </button>
           )
@@ -203,7 +203,7 @@ function Stats({ data }: { data: Dashboard }) {
               <span className="stat-of"> day{game.streak === 1 ? '' : 's'}</span>
             </>
           }
-          sub={game.activeToday ? `practised today · longest ${game.longestStreak}` : game.streak ? 'practise today to keep it' : 'solve one to start'}
+          sub={game.activeToday ? `active today · longest ${game.longestStreak}` : game.streak ? 'solve or drill today to keep it' : 'solve one to start'}
         />
       )}
     </div>
@@ -233,7 +233,7 @@ function WeakestTopics({ data }: { data: Dashboard }) {
         )}
       </div>
       {shown.length === 0 ? (
-        <div className="empty">Each topic gets its own rating once you practise it, so you see where you're weakest.</div>
+        <div className="empty">Each topic gets its own rating once you solve problems in it, so you see where you're weakest.</div>
       ) : (
         <ul className="rank">
           {shown.map((t) => (

@@ -44,7 +44,7 @@ function Heatmap({ days }: { days: GameState['heatmap'] }) {
   const level = (n: number) => (n === 0 ? -1 : Math.min(4, n));
   const months = cells.filter((c) => c.date.endsWith('-01')).map((c) => ({ col: c.col, label: new Date(`${c.date}T12:00:00`).toLocaleDateString(undefined, { month: 'short' }) }));
   return (
-    <svg className="heatmap" viewBox={`0 0 ${cols * (cell + gap)} ${7 * (cell + gap) + 14}`} role="img" aria-label="Practice activity over the last year">
+    <svg className="heatmap" viewBox={`0 0 ${cols * (cell + gap)} ${7 * (cell + gap) + 14}`} role="img" aria-label="Activity over the last year">
       {months.map((m) => (
         <text key={m.col} x={m.col * (cell + gap)} y={9} className="hm-month">
           {m.label}
@@ -138,7 +138,7 @@ function TrophiesBody({ g }: { g: GameState }) {
               {s.current} <span>day{s.current === 1 ? '' : 's'}</span>
             </div>
             <div className="muted small">
-              {s.activeToday ? 'Practised today' : s.current ? 'Practise today to keep it going' : 'Solve or drill today to start a streak'}
+              {s.activeToday ? 'Active today' : s.current ? 'Solve or drill today to keep it going' : 'Solve or drill today to start a streak'}
             </div>
             <div className="streak-meta">
               <span>Longest {s.longest}</span>

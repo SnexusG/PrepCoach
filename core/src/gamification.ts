@@ -229,7 +229,7 @@ const WEEKLY_EXTRA: QuestTemplate[] = [
   { id: 'w-hard', title: () => 'Solve a hard', goal: 1, events: (h, _c, f, t) => solvedIn(h, f, t).filter((a) => a.difficulty === 'hard').map((a) => a.finishedAt) },
   {
     id: 'w-days',
-    title: (n) => `Practise on ${n} different days`,
+    title: (n) => `Active on ${n} different days`,
     goal: 5,
     events: (h, _c, f, t) => {
       const firsts = new Map<string, string>();

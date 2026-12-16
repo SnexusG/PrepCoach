@@ -451,7 +451,7 @@ export default function Dashboard() {
                     {data.stats.overall.label}
                   </span>
                 </Tile>
-                <Tile label="Solved" sub={`across ${data.stats.topics.filter((t) => t.attempts > 0).length} topics practised`}>
+                <Tile label="Solved" sub={`across ${data.stats.topics.filter((t) => t.attempts > 0).length} topics`}>
                   {data.stats.solved}
                 </Tile>
                 <Tile label="Reviews due" sub={`${data.stats.reviews.upcoming7d} more in the next 7 days`}>

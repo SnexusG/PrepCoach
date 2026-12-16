@@ -16,7 +16,7 @@ function GameChip() {
     <NavLink
       to="/trophies"
       className="game-chip"
-      title={`${data.streak}-day streak${data.activeToday ? '' : ' — practise today to keep it'} · quests ${data.questsDone}/${data.questsTotal} · ${data.badges}/${data.badgesTotal} badges · ${Math.round(data.rating)} ${data.label}`}
+      title={`${data.streak}-day streak${data.activeToday ? '' : ' — solve or drill today to keep it'} · quests ${data.questsDone}/${data.questsTotal} · ${data.badges}/${data.badgesTotal} badges · ${Math.round(data.rating)} ${data.label}`}
     >
       <span className={`gc-streak ${data.activeToday ? 'lit' : ''}`}>
         <Flame size={14} strokeWidth={1.5} /> {data.streak}

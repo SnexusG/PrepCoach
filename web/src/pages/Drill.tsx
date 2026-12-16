@@ -47,7 +47,7 @@ function Picker({ onStart }: { onStart: (c: Choice) => void }) {
     <div className="drill-pick">
       <h1>Drill</h1>
       <button className="drill-mixed" onClick={() => onStart({ kind: 'mixed', weaknesses: data.weaknesses, ready: m.ready })}>
-        <span className="drill-mixed-title">Mixed practice</span>
+        <span className="drill-mixed-title">Mixed drill</span>
         <span className="drill-mixed-sub">
           {m.questions} questions across your {m.weaknessCount} focus area{m.weaknessCount === 1 ? '' : 's'} · about {Math.round(m.questions * 0.6)} minutes
         </span>
@@ -56,7 +56,7 @@ function Picker({ onStart }: { onStart: (c: Choice) => void }) {
         {m.error && <span className="t-warn small">Last preparation failed: {m.error}</span>}
       </button>
 
-      <h2 className="drill-or">Or practise one area</h2>
+      <h2 className="drill-or">Or drill one area</h2>
       <ul>
         {ordered.map((w) => (
           <li key={w.id} className={w.id === data.suggested ? 'suggested' : ''}>
@@ -325,7 +325,7 @@ function Runner({ choice, onExit }: { choice: Choice; onExit: () => void }) {
     const outOf = done.reduce((n, d) => n + d.total, 0);
     return (
       <div className="drill-card">
-        <div className="muted small">{mixed ? 'Mixed practice' : areaLabel(all[0].area)}</div>
+        <div className="muted small">{mixed ? 'Mixed drill' : areaLabel(all[0].area)}</div>
         <h2>
           {correct}/{outOf} — {correct === outOf ? 'clean sweep' : correct >= outOf * 0.6 ? 'solid' : 'worth another round'}
         </h2>
@@ -352,7 +352,7 @@ function Runner({ choice, onExit }: { choice: Choice; onExit: () => void }) {
             </li>
           ))}
         </ul>
-        <p className="muted small">Drills are practice: they don't change a weakness's status. Clean work on real problems does.</p>
+        <p className="muted small">Drills don't change a weakness's status. Solving problems cleanly does.</p>
         <div className="drill-actions">
           <button className="cta" onClick={onExit}>
             Drill again
@@ -366,7 +366,7 @@ function Runner({ choice, onExit }: { choice: Choice; onExit: () => void }) {
   return (
     <div className="drill-card">
       <div className="drill-head">
-        <span className="muted small">{mixed ? 'Mixed practice' : `${areaLabel(all[0].area)} · ${title}`}</span>
+        <span className="muted small">{mixed ? 'Mixed drill' : `${areaLabel(all[0].area)} · ${title}`}</span>
         <span className="drill-dots" aria-label={`Question ${index + 1} of ${total}`}>
           {set.questions.map((_, i) => (
             <i key={i} className={`${i === index ? 'cur' : ''} ${set.answers[i] ? (set.answers[i].correct ? 'right' : 'wrong') : ''}`} />

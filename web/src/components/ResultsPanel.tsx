@@ -27,7 +27,7 @@ function CaseRow({ c, open, onToggle }: { c: CaseResult; open: boolean; onToggle
       </button>
       {open && c.hidden && (
         <div className="case-body">
-          <p className="case-hidden">A hidden test: its input and expected output aren't shown, as in a real judge.</p>
+          <p className="case-hidden">Hidden test: its input and expected output aren't shown.</p>
           {c.error && <div><label>error</label><pre className="err">{c.error}</pre></div>}
         </div>
       )}
