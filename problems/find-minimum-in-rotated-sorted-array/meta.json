@@ -1,0 +1,19 @@
+{
+  "secondaryTopics": [
+    "Arrays & Hashing"
+  ],
+  "verified": {
+    "at": "2026-12-09T04:32:08.946Z",
+    "mutants": 3,
+    "suiteHash": "52eef33483449870c49aa019f4e89e52e043e6e5",
+    "refSlowestCase": {
+      "index": 0,
+      "name": "rotated by 3",
+      "ms": 0.01
+    },
+    "stress": {
+      "cases": 200,
+      "seed": 1
+    }
+  }
+}

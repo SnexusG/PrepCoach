@@ -1,0 +1,17 @@
+{
+  "secondaryTopics": [],
+  "verified": {
+    "at": "2026-12-09T18:05:34.103Z",
+    "mutants": 4,
+    "suiteHash": "05745198b4efc35df3ce020a441f0580ace71c9b",
+    "refSlowestCase": {
+      "index": 12,
+      "name": "max random 2",
+      "ms": 1.51
+    },
+    "stress": {
+      "cases": 200,
+      "seed": 1
+    }
+  }
+}
