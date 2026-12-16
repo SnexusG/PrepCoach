@@ -187,7 +187,7 @@ function Settings({ onClose }: { onClose: () => void }) {
       </label>
       <label title="How long you must pause before your turn is sent">
         Pause to send {(t.settings.pauseMs / 1000).toFixed(1)} s
-        <input type="range" min={1000} max={4000} step={100} value={t.settings.pauseMs} onChange={(e) => t.updateSettings({ pauseMs: +e.target.value })} />
+        <input type="range" min={1000} max={8000} step={100} value={t.settings.pauseMs} onChange={(e) => t.updateSettings({ pauseMs: +e.target.value })} />
       </label>
       <div className="t-settings-row">
         <button

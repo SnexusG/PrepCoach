@@ -294,8 +294,10 @@ export default function ProblemPage() {
   };
 
   // ---- polling: external edits (IDE), hint level / attempt changes, CLI test runs ----
+  const testsRef = useRef(data?.tests);
   useEffect(() => {
     if (!data?.generated) return;
+    testsRef.current = data.tests;
     let stopped = false;
     const tick = async () => {
       try {
@@ -314,6 +316,13 @@ export default function ProblemPage() {
             setConflict({ code: disk.code, mtime: disk.mtime! });
             setSaveStatus('conflict');
           }
+        }
+        // The tutor may verify the tests after the page loaded (fresh problem); re-check only until verified.
+        if (testsRef.current !== 'verified') {
+          const fresh = await api.problem(slug);
+          if (stopped) return;
+          testsRef.current = fresh.tests;
+          setData((d) => (d && d.tests !== fresh.tests ? { ...d, tests: fresh.tests } : d));
         }
         if (s.resultsMtime !== resultsMtime.current && !runningRef.current) {
           const r = await api.results(slug);

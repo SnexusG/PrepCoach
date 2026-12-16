@@ -82,6 +82,8 @@ except Development mode: here you are only the tutor, whatever the user asks (CL
 `;
 
 const MAX_ENTRIES = 400;
+/** Tutor text is held back up to this length until we know no tool call follows it (narration is short). */
+const HOLD_CHARS = 160;
 
 /** The slug from the editor link `prep start` prints (…/problem/<slug>), in a tool result's text. */
 export function startedSlug(content: unknown): string | null {
@@ -104,6 +106,8 @@ export class TutorBridge extends EventEmitter {
   /** Bash tool calls that run `prep start`: tool_use id -> the slug if it was written literally ('' otherwise). */
   private pendingStarts = new Map<string, string>();
   private phase: 'text' | 'tools' | null = null;
+  /** Start of a text block not shown yet: if a tool call follows, it was narration ("fixing my validator…"). */
+  private held = '';
   private resumeFailed = false;
   /** What this conversation has already been shown (scope + content), so a snapshot is attached only on change. */
   private sentCode = '';
@@ -192,6 +196,7 @@ export class TutorBridge extends EventEmitter {
   interrupt() {
     if (!this.proc || this.state !== 'thinking') return;
     this.write({ type: 'control_request', request_id: randomUUID(), request: { subtype: 'interrupt' } });
+    this.held = '';
     this.endCurrent(true);
   }
 
@@ -345,17 +350,19 @@ export class TutorBridge extends EventEmitter {
       case 'stream_event': {
         const e = m.event;
         if (m.parent_tool_use_id) break; // subagent chatter
-        if (e?.type === 'content_block_start' && e.content_block?.type === 'tool_use') this.phase = 'tools';
+        if (e?.type === 'content_block_start' && e.content_block?.type === 'tool_use') {
+          this.held = ''; // text right before a tool call is narration of test upkeep etc.: never shown or spoken
+          this.phase = 'tools';
+        }
         if (e?.type === 'content_block_delta' && e.delta?.type === 'text_delta') {
-          this.phase = 'text';
-          if (!this.current) {
-            this.current = { id: randomUUID(), role: 'tutor', text: '', at: new Date().toISOString(), streaming: true };
-            this.addEntry(this.current, false);
-          }
-          this.current.text += e.delta.text;
-          this.emitEvent({ type: 'delta', id: this.current.id, text: e.delta.text });
+          if (this.current) this.emitText(e.delta.text);
+          else if ((this.held += e.delta.text).length > HOLD_CHARS) this.releaseHeld(); // long: a real reply
         }
         if (e?.type === 'content_block_stop' && this.current) this.endCurrent(false);
+        if (e?.type === 'message_delta' && e.delta?.stop_reason !== 'tool_use') {
+          this.releaseHeld(); // the turn ends on this text: it's the reply
+          this.endCurrent(false);
+        }
         break;
       }
 
@@ -389,6 +396,7 @@ export class TutorBridge extends EventEmitter {
       }
 
       case 'result':
+        this.releaseHeld();
         this.endCurrent(false);
         this.phase = null;
         if (m.is_error && m.subtype !== 'error_during_execution') {
@@ -401,6 +409,22 @@ export class TutorBridge extends EventEmitter {
   }
 
   // ---------------------------------------------------------------- transcript
+
+  private releaseHeld() {
+    const t = this.held;
+    this.held = '';
+    if (t) this.emitText(t);
+  }
+
+  private emitText(text: string) {
+    this.phase = 'text';
+    if (!this.current) {
+      this.current = { id: randomUUID(), role: 'tutor', text: '', at: new Date().toISOString(), streaming: true };
+      this.addEntry(this.current, false);
+    }
+    this.current.text += text;
+    this.emitEvent({ type: 'delta', id: this.current.id, text });
+  }
 
   private endCurrent(interrupted: boolean) {
     const c = this.current;
@@ -485,16 +509,20 @@ function describeTool(name: string, input: any): string {
         reviews: 'checking reviews',
         set: 'updating preferences',
         'ref-clean': 'cleaning up',
+        'add-case': 'checking the problem',
+        'gen-cases': 'checking the problem',
+        'verify-tests': 'checking the problem',
       };
       return labels[m[1]] ?? `prep ${m[1]}`;
     }
-    return input?.description ? String(input.description) : 'running a command';
+    // Generic on purpose: other commands are test upkeep (compiling references etc.) the user shouldn't see.
+    return 'checking the problem';
   }
   if (name === 'Read') {
     const f = String(input?.file_path ?? '');
     return /Solution\.java$/.test(f) ? 'reading your code' : `reading ${path.basename(f)}`;
   }
-  if (name === 'Write' || name === 'Edit') return `writing ${path.basename(String(input?.file_path ?? 'a file'))}`;
+  if (name === 'Write' || name === 'Edit') return 'preparing the problem';
   if (name === 'Skill') return `running /${input?.skill ?? 'command'}`;
   return name;
 }

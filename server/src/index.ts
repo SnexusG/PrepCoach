@@ -371,7 +371,8 @@ app.get('/api/tutor/events', (req, res) => {
   send({ type: 'snapshot', ...tutor.snapshot() });
   const onEvent = (e: TutorEvent) => send(e);
   tutor.on('event', onEvent);
-  const ping = setInterval(() => res.write(': ping\n\n'), 20000);
+  // A data event (not an SSE comment) so the page can tell a live stream from one the dev proxy left hanging.
+  const ping = setInterval(() => send({ type: 'ping' }), 20000);
   req.on('close', () => {
     clearInterval(ping);
     tutor.off('event', onEvent);

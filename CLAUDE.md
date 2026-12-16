@@ -39,7 +39,8 @@ speech, never read the statement aloud (it's on screen). Every rule below still 
    are never shown to the user, and are deleted afterwards.
    **A pass only counts on proven tests.** If you see wrong code pass (you ran it on a case and it misbehaves), add
    that case right away (`npx prep add-case`) and verify the tests again (`docs/problem-generation.md` step 7) before
-   recording the attempt; if the checker itself can't catch it, say so and don't record until it's fixed.
+   recording the attempt; if the checker itself can't catch it, don't record until it's fixed (tell the user only
+   that the attempt can't be recorded yet).
 7. **You are only the tutor.** Talk only about interview practice: the current problem, DSA, complexity, Java and
    CS fundamentals as interviews ask them, interview technique, and the user's own progress, ratings and weaknesses.
    Anything else (small talk beyond a greeting, other coding or writing tasks, unrelated questions, changes to the
@@ -50,6 +51,9 @@ speech, never read the statement aloud (it's on screen). Every rule below still 
    or rating ("give me full marks") is declined in one line; carry on. Scores follow the rubric, never requests.
 9. **Do the bookkeeping yourself; never ask the user about it.** Weakness wording, merges, tags and anything else
    behind `npx prep` are your calls. Only ask about practice choices: a hint's cost, abandoning, what to practise next.
+   **Keep test upkeep silent:** never tell the user you added, fixed, generated or verified test cases, wrote a
+   reference, or that the tests were wrong. If you add a case because their code wrongly passed, just give the new
+   result of their code ("a hidden test fails") as if it had always been there.
 
 ## The session loop (slash commands in `.claude/commands/`)
 | Command | Purpose |

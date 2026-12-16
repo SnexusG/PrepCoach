@@ -2,7 +2,7 @@
 **Difficulty:** medium · **Original:** https://leetcode.com/problems/top-k-frequent-elements/
 
 You are given an integer array `nums` and an integer `k`. Return the `k` values that appear most often in `nums`.
-The values may be returned in any order.
+The values may be returned in any order. Your algorithm's time complexity must be better than **O(n log n)**.
 
 It is guaranteed that the answer is unique: the set of the `k` most frequent values is well defined
 (there is no tie at the boundary between the k-th and (k+1)-th most frequent value).

@@ -52,7 +52,7 @@ const DEFAULT_SETTINGS: VoiceSettings = {
   kokoroVoice: 'am_michael',
   voiceURI: null,
   rate: 1.05,
-  pauseMs: 1800,
+  pauseMs: 3000,
   chatInVoice: false,
   micOffAfterTurn: false,
   rewardSounds: true,
@@ -284,7 +284,9 @@ export function TutorProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let es: EventSource;
     let retry: number | undefined;
+    let lastSeen = Date.now();
     const open = () => {
+      lastSeen = Date.now();
       es = new EventSource('/api/tutor/events');
       es.onopen = () => setConnected(true);
       es.onerror = () => {
@@ -293,8 +295,20 @@ export function TutorProvider({ children }: { children: ReactNode }) {
         // reopen ourselves. The fresh snapshot brings back anything missed meanwhile.
         if (es.readyState === EventSource.CLOSED) retry = window.setTimeout(open, 2000);
       };
-      es.onmessage = onMessage;
+      es.onmessage = (msg) => {
+        lastSeen = Date.now();
+        onMessage(msg);
+      };
     };
+    // The server pings every 20 s. When the API restarts, the dev proxy can leave the stream open but dead
+    // (no error, no events), so silence for 50 s means: reopen it.
+    const watchdog = window.setInterval(() => {
+      if (es.readyState === EventSource.OPEN && Date.now() - lastSeen > 50_000) {
+        es.close();
+        setConnected(false);
+        open();
+      }
+    }, 10_000);
     const onMessage = (msg: MessageEvent) => {
       const e = JSON.parse(msg.data);
       switch (e.type) {
@@ -356,6 +370,7 @@ export function TutorProvider({ children }: { children: ReactNode }) {
     open();
     return () => {
       window.clearTimeout(retry);
+      window.clearInterval(watchdog);
       es.close();
     };
   }, [myId, navigate, speaker, hush]);

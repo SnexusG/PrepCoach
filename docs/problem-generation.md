@@ -9,7 +9,8 @@ Generate a problem's files the first time it is served (`prep next` / `prep star
    (e.g. LRU Cache → Linked List + Arrays & Hashing). Secondary topics get half-weight rating updates.
 3. Write **`Problem.md`** — in your own words (never copy LeetCode text): header line with difficulty and original
    link (**never the topic**: spotting the pattern is part of the problem, and the app reveals the topic after the
-   attempt); statement; constraints; 2–3 examples; the method/class signature. No hints toward the approach.
+   attempt); statement; constraints; 2–3 examples; the method/class signature. No hints toward the approach, but keep every requirement the original states
+   ("must run in O(log n)", "constant extra space", "without division"): the rubric scores against it.
 4. Write **`Solution.java`** — a stub with the exact LeetCode signature, `// TODO` body and a dummy return.
    `ListNode` / `TreeNode` come from the harness (mention them in a comment). Design problems: just the class.
 5. Write **`Validator.java`** and **`Generator.java`** in the problem dir (see below): the constraints as code, and
