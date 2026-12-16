@@ -22,9 +22,8 @@ function CaseRow({ c, open, onToggle }: { c: CaseResult; open: boolean; onToggle
           {c.hidden && <Lock className="case-lock" size={12} strokeWidth={1.75} aria-label="hidden" />}
           {c.hidden ? 'Hidden test' : c.name}
         </span>
-        <span className="case-time">
-          {c.status === 'timeout' ? 'timeout' : c.status === 'error' ? 'error' : `${c.timeMs} ms`}
-        </span>
+        {/* No run times: they would hint at the expected complexity. Only the verdicts that matter are shown. */}
+        {(c.status === 'timeout' || c.status === 'error') && <span className="case-time">{c.status}</span>}
       </button>
       {open && c.hidden && (
         <div className="case-body">
@@ -88,7 +87,7 @@ export default function ResultsPanel({
           <div className={`summary ${graded === 0 ? '' : allGradedPassed ? 'pass' : 'fail'}`}>
             {graded > 0 && <>{allGradedPassed ? 'All tests passed' : 'Tests failing'} · {result.passed}/{graded}</>}
             {ranCount > 0 && <>{graded > 0 ? ' · ' : ''}Ran {ranCount} case{ranCount === 1 ? '' : 's'} without an expected value</>}
-            <span className="muted"> · runtime {result.runtimeMs} ms · {new Date(result.ranAt).toLocaleTimeString()}</span>
+            <span className="muted"> · {new Date(result.ranAt).toLocaleTimeString()}</span>
           </div>
           <ul className="cases">
             {result.cases.map((c) => (

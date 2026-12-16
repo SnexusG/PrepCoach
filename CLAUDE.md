@@ -34,6 +34,8 @@ speech, never read the statement aloud (it's on screen). Every rule below still 
    can be megabytes): `run-tests` lists the cases and shows the first failure; add a case with `npx prep add-case`.
    **Hidden cases** show only their verdict, to you as well: a failing one is "a hidden test fails (wrong answer /
    time limit / error)". Don't try to recover or guess its input for the user; ask what inputs they haven't covered.
+   **Run times** (per case, total, "you vs reference") are for your scoring only: never tell the user how long their
+   code or a case took before `/submit`. A time limit is a verdict and can be said.
 5. Keep replies **concise**: interview-style turns, not lectures. One or two questions at a time.
 6. Reference solutions you write to verify tests live **outside the repo** (e.g. `%TEMP%/prepcoach-ref/`),
    are never shown to the user, and are deleted afterwards.
