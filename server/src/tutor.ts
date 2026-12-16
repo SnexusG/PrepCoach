@@ -108,6 +108,10 @@ export class TutorBridge extends EventEmitter {
   private phase: 'text' | 'tools' | null = null;
   /** Start of a text block not shown yet: if a tool call follows, it was narration ("fixing my validator…"). */
   private held = '';
+  /** True from picking or generating a problem to the end of the turn: only those two steps are shown then. */
+  private preparing = false;
+  /** Last activity label of this turn, so a step repeated over many tool calls is shown once. */
+  private lastActivity = '';
   private resumeFailed = false;
   /** What this conversation has already been shown (scope + content), so a snapshot is attached only on change. */
   private sentCode = '';
@@ -370,7 +374,7 @@ export class TutorBridge extends EventEmitter {
         if (m.parent_tool_use_id) break;
         for (const c of m.message?.content ?? []) {
           if (c.type !== 'tool_use') continue;
-          this.addEntry({ id: randomUUID(), role: 'activity', text: describeTool(c.name, c.input), at: new Date().toISOString() });
+          this.addActivity(c.name, c.input);
           const cmd = c.name === 'Bash' ? String(c.input?.command ?? '') : '';
           // The slug is often in a shell variable (`npx prep start $s`), so the result decides; see below.
           if (/\bprep start\b/.test(cmd)) this.pendingStarts.set(c.id, /prep start ([a-z0-9-]+)/.exec(cmd)?.[1] ?? '');
@@ -399,6 +403,8 @@ export class TutorBridge extends EventEmitter {
         this.releaseHeld();
         this.endCurrent(false);
         this.phase = null;
+        this.preparing = false;
+        this.lastActivity = '';
         if (m.is_error && m.subtype !== 'error_during_execution') {
           this.addEntry({ id: randomUUID(), role: 'error', text: `Tutor error: ${m.result ?? m.subtype}`, at: new Date().toISOString() });
         }
@@ -475,6 +481,23 @@ export class TutorBridge extends EventEmitter {
     fs.writeFileSync(path.join(this.dataDir, name), JSON.stringify(v));
   }
 
+  /**
+   * One transcript line per step. While a problem is being picked or generated, the user sees only "picking the next
+   * problem" and "generating the problem": the rest (reading docs, writing tests, checking them, cleaning up,
+   * starting the timer) is upkeep.
+   */
+  private addActivity(name: string, input: any) {
+    let text = describeTool(name, input);
+    if (text === PICKING || text === GENERATING) this.preparing = true;
+    else if (this.preparing) {
+      if (name !== 'Write' && name !== 'Edit') return;
+      text = GENERATING; // writing the problem's files when there was no scaffold step (e.g. regenerating its tests)
+    }
+    if (text === this.lastActivity) return;
+    this.lastActivity = text;
+    this.addEntry({ id: randomUUID(), role: 'activity', text, at: new Date().toISOString() });
+  }
+
   private setState(s: TutorState) {
     if (this.state === s) return;
     this.state = s;
@@ -486,6 +509,9 @@ export class TutorBridge extends EventEmitter {
   }
 }
 
+const PICKING = 'picking the next problem';
+const GENERATING = 'generating the problem';
+
 /** Short, human label for a tool call shown in the transcript ("running tests", "reading your code"). */
 function describeTool(name: string, input: any): string {
   if (name === 'Bash') {
@@ -495,14 +521,14 @@ function describeTool(name: string, input: any): string {
       const labels: Record<string, string> = {
         context: 'loading your progress',
         session: 'updating the session',
-        next: 'picking the next problem',
+        next: PICKING,
         start: 'starting the timer',
         'run-tests': 'running tests',
         hint: 'logging a hint',
         'record-attempt': 'recording the attempt',
         abandon: 'abandoning the problem',
         discard: 'discarding the attempt',
-        scaffold: 'generating the problem',
+        scaffold: GENERATING,
         tag: 'tagging the problem',
         stats: 'loading stats',
         weakness: 'checking weaknesses',
@@ -523,6 +549,6 @@ function describeTool(name: string, input: any): string {
     return /Solution\.java$/.test(f) ? 'reading your code' : `reading ${path.basename(f)}`;
   }
   if (name === 'Write' || name === 'Edit') return 'preparing the problem';
-  if (name === 'Skill') return `running /${input?.skill ?? 'command'}`;
+  if (name === 'Skill') return input?.skill === 'next' ? PICKING : `running /${input?.skill ?? 'command'}`;
   return name;
 }
