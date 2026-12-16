@@ -140,6 +140,9 @@ export function TutorProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<VoiceSettings>(loadSettings);
 
   const navigate = useNavigate();
+  // useNavigate returns a new function on every route change; a ref keeps the event stream from reopening each time.
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
   const location = useLocation();
   const locationRef = useRef(location.pathname);
   locationRef.current = location.pathname;
@@ -363,7 +366,7 @@ export function TutorProvider({ children }: { children: ReactNode }) {
           setScope({ scope: e.scope ?? null, title: e.title ?? null });
           break;
         case 'navigate':
-          if (locationRef.current !== `/problem/${e.slug}`) navigate(`/problem/${e.slug}`);
+          if (locationRef.current !== `/problem/${e.slug}`) navigateRef.current(`/problem/${e.slug}`);
           break;
       }
     };
@@ -373,7 +376,7 @@ export function TutorProvider({ children }: { children: ReactNode }) {
       window.clearInterval(watchdog);
       es.close();
     };
-  }, [myId, navigate, speaker, hush]);
+  }, [myId, speaker, hush]);
 
   const api: TutorApi = {
     connected,

@@ -54,6 +54,20 @@ import { Tts } from './tts';
 const cfg = loadConfig();
 const db = openDb();
 const app = express();
+app.disable('x-powered-by');
+
+// Any website open in the browser can send requests to this port, and the tutor endpoint drives an agent with shell
+// and file access. Refuse a non-local Host (DNS rebinding) and a non-local Origin (cross-site requests, CSRF).
+// Clients without an Origin header (curl, the CLI) are local processes and pass.
+const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (!LOCAL_HOST.test(req.headers.host ?? '') || (origin !== undefined && !LOCAL_HOST.test(origin.replace(/^http:\/\//, '')))) {
+    return res.status(403).json({ error: 'Forbidden: PrepCoach only accepts requests from this machine' });
+  }
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY' });
+  next();
+});
 app.use(express.json({ limit: '2mb' }));
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -556,6 +570,8 @@ app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 // Serve a production build of the web app if one exists (`npm run build -w web`); in dev, Vite serves it.
 const webDist = path.join(paths.root, 'web', 'dist');
 if (fs.existsSync(webDist)) {
+  // Built assets have content hashes in their names, so the browser can keep them forever.
+  app.use('/assets', express.static(path.join(webDist, 'assets'), { immutable: true, maxAge: '1y' }));
   app.use(express.static(webDist));
   app.get('*', (_req, res) => res.sendFile(path.join(webDist, 'index.html')));
 }

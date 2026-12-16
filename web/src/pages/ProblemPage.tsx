@@ -1,3 +1,4 @@
+import '../monaco';
 import Editor, { type OnMount } from '@monaco-editor/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Play, RotateCcw, Timer as TimerIcon, X } from 'lucide-react';
