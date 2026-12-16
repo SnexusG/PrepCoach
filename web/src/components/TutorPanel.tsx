@@ -14,7 +14,7 @@ const ACTIONS: { label: string; cmd: string; title: string; href?: string }[] = 
   { label: 'Review', cmd: '/next review', title: 'Review mode: serve the oldest due review' },
   { label: 'Hint', cmd: '/hint', title: 'Tiered hint: the cost is announced first' },
   { label: 'Submit', cmd: '/submit', title: 'Interviewer review and record the attempt' },
-  { label: 'Drill', cmd: '/drill', href: '/drill', title: 'Open the drill page: quick questions on one of your weaknesses' },
+  { label: 'Warm-up', cmd: '/drill', href: '/drill', title: 'Open Warm-up & Revise: quick questions on your weaknesses' },
   { label: 'End', cmd: '/end', title: 'Wrap up with takeaways' },
 ];
 

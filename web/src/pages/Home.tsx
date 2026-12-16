@@ -188,7 +188,7 @@ function Stats({ data }: { data: Dashboard }) {
         action={
           weaknesses.active + weaknesses.improving > 0 && (
             <button className="small-btn" onClick={() => navigate('/drill')} title="Short drills on your weaknesses">
-              <Zap size={14} strokeWidth={1.5} /> Drill
+              <Zap size={14} strokeWidth={1.5} /> Warm-up
             </button>
           )
         }

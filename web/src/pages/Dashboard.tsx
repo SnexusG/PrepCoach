@@ -249,7 +249,7 @@ function Completion({ data }: { data: DashData }) {
           {completion.solved}/{completion.total}
         </span>
       </div>
-      <div className="meters diff">
+      <div className="meters diff cols">
         {DIFFS.map((d) => (
           <div className="meter-row" key={d}>
             <span className={`badge ${d}`}>{d}</span>
@@ -260,7 +260,7 @@ function Completion({ data }: { data: DashData }) {
           </div>
         ))}
       </div>
-      <div className="meters">
+      <div className="meters cols">
         {topics.map((t) => {
           const solved = DIFFS.reduce((s, d) => s + t.solved[d], 0);
           const total = DIFFS.reduce((s, d) => s + t.total[d], 0);
@@ -292,7 +292,7 @@ function Weaknesses({ data }: { data: DashData }) {
         </span>
       </div>
       {data.weaknesses.length === 0 && <div className="empty">None logged yet. The tutor records the skill gaps behind your mistakes here.</div>}
-      <ul className="wlist">
+      <ul className="wlist cols">
         {data.weaknesses.map((w) => (
           <li key={w.id}>
             <div>
@@ -429,7 +429,7 @@ export default function Dashboard() {
                 <Tile label="Solved" sub={`across ${data.stats.topics.filter((t) => t.attempts > 0).length} topics`}>
                   {data.stats.solved}
                 </Tile>
-                <Tile label="Reviews due" sub={`${data.stats.reviews.upcoming7d} more in the next 7 days · open in Drill →`} to="/drill?tab=reviews">
+                <Tile label="Reviews due" sub={`${data.stats.reviews.upcoming7d} more in the next 7 days · open Revision →`} to="/drill?tab=reviews">
                   {data.stats.reviews.due}
                 </Tile>
                 <Tile label="Active weaknesses" sub={`${data.stats.weaknesses.improving} improving · ${data.stats.weaknesses.resolved} resolved`}>
@@ -446,27 +446,19 @@ export default function Dashboard() {
                 <RatingChart data={data} />
                 <TopicBars topics={data.stats.topics} initial={data.initialRating} levels={data.labels} />
               </div>
-              {/* two independent columns, so a long weakness list doesn't leave holes beside the shorter cards */}
-              <div className="grid2 columns">
-                <div className="col">
-                  <Weaknesses data={data} />
-                  <section className="card tracks">
-                  <div className="card-head">
-                    <h2>Tracks</h2>
-                  </div>
-                  {data.tracks.map((t) => (
-                    <div key={t.id} className={`track ${t.enabled ? '' : 'soon'}`}>
-                      <b>{t.name}</b>
-                      <span className="muted small">{t.enabled ? 'active' : 'coming soon'}</span>
-                    </div>
-                  ))}
-                  </section>
-                </div>
-                <div className="col">
-                  <Completion data={data} />
-                </div>
-              </div>
+              {/* Full-width cards that lay their own items out in columns: no card is left beside a hole. */}
+              <Weaknesses data={data} />
               <Recent data={data} />
+              <Completion data={data} />
+              <section className="card tracks">
+                <h2>Tracks</h2>
+                {data.tracks.map((t) => (
+                  <div key={t.id} className={`track ${t.enabled ? '' : 'soon'}`}>
+                    <b>{t.name}</b>
+                    <span className="muted small">{t.enabled ? 'active' : 'coming soon'}</span>
+                  </div>
+                ))}
+              </section>
             </>
           )}
         </main>

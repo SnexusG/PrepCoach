@@ -38,8 +38,6 @@
 .sub-head { margin: 0 0 8px; font-size: 12px; line-height: 16px; color: var(--muted); font-weight: 400; }
 .empty { color: var(--muted); padding: 16px 0; text-align: center; font-size: 13px; }
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.grid2.columns { align-items: start; }
-.grid2 .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 /* a card whose last line sits at the bottom when its neighbour is taller */
 .card.flow { display: flex; flex-direction: column; }
 .card.flow > .card-foot { margin-top: auto; padding-top: 16px; }
@@ -231,10 +229,20 @@ input.filter[type='date'] { color-scheme: dark; }
 .wlist .wexamples li { display: block; }
 .wlist .wexamples svg { vertical-align: -2px; }
 .wstatus { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; text-transform: capitalize; }
-.tracks .track { display: flex; justify-content: space-between; padding: 12px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; }
+/* Dashboard: full-width cards lay their items out in as many columns as fit. */
+.wlist.cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+.wlist.cols > li, .wlist.cols > li:first-child { padding: 12px 16px; border: 1px solid var(--border); border-radius: 8px; }
+.meters.cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px 40px; }
+.meters.diff.cols { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.card.tracks { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.card.tracks h2 { font-size: 14px; line-height: 20px; margin: 0 8px 0 0; }
+.tracks .track { display: flex; align-items: baseline; gap: 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; }
 .tracks .track.soon { color: var(--text-2); }
 
 .table { width: 100%; border-collapse: collapse; font-size: 13px; }
+/* A narrow window scrolls the attempts table inside its card instead of pushing the whole page sideways. */
+.card.wide { overflow-x: auto; }
+.card.wide .table { min-width: 560px; }
 .table th { text-align: left; font-weight: 400; color: var(--muted); font-size: 12px; padding: 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .table td { padding: 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
 .table td:first-child { white-space: nowrap; }
@@ -252,7 +260,8 @@ input.filter[type='date'] { color-scheme: dark; }
 .st.abandoned { color: var(--muted); }
 .st.progress { color: var(--text-2); }
 .st svg { flex: none; }
-.summary-cell { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.summary-cell { max-width: clamp(140px, 24vw, 340px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history .table td:nth-child(2) { min-width: 170px; } /* problem names stay readable on narrow windows */
 
 /* ---------- history ---------- */
 .history-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }

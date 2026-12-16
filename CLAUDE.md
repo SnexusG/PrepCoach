@@ -66,7 +66,7 @@ speech, never read the statement aloud (it's on screen). Every rule below still 
 | `/submit` | interviewer review → follow-ups → `record-attempt` → notes |
 | `/abandon` | give up on the current problem (counts as a loss in the rating, stays unsolved) |
 | `/status` | progress summary |
-| `/drill` | 2–4 minute practice drill on one weakness (rotates; or `/drill 2`, `/drill complexity`). In the web app the Drill page does this with its own interface |
+| `/drill` | 2–4 minute practice drill on one weakness (rotates; or `/drill 2`, `/drill complexity`). In the web app the Warm-up & Revise page does this with its own interface |
 | `/end` | wrap up with 3 takeaways and next focus |
 
 The user may also just talk ("I'm done", "give me a hint", "skip this"): map it to the matching command flow.

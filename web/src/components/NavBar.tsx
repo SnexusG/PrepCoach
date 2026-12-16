@@ -52,7 +52,7 @@ export default function NavBar({ children, game = true }: { children?: ReactNode
       </NavLink>
       <nav className="nav">
         <NavLink to="/" end>Home</NavLink>
-        <NavLink to="/drill">Drill</NavLink>
+        <NavLink to="/drill">Warm-up & Revise</NavLink>
         <NavLink to="/dashboard">Dashboard</NavLink>
         <NavLink to="/history">History</NavLink>
         <NavLink to="/trophies">Trophies</NavLink>

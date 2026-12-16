@@ -37,15 +37,15 @@ function Picker({ onStart }: { onStart: (c: Choice) => void }) {
 
   return (
     <div className="drill-pick">
-      <h1>Drill</h1>
+      <h1>Warm-up &amp; Revise</h1>
       <div className="drill-tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'weaknesses'} className={tab === 'weaknesses' ? 'on' : ''} onClick={() => setParams({})}>
-          <span className="drill-tab-title">Weaknesses</span>
+          <span className="drill-tab-title">Warm-up</span>
           <span className="drill-tab-sub">short questions on your skill gaps</span>
         </button>
         <button role="tab" aria-selected={tab === 'reviews'} className={tab === 'reviews' ? 'on' : ''} onClick={() => setParams({ tab: 'reviews' })}>
           <span className="drill-tab-title">
-            Reviews {due > 0 && <span className="drill-count">{due} due</span>}
+            Revision {due > 0 && <span className="drill-count">{due} due</span>}
           </span>
           <span className="drill-tab-sub">problems you struggled with, solved again</span>
         </button>

@@ -18,5 +18,5 @@ Start a tutoring session.
 4. If there is an open (in-progress) attempt, ask whether to resume it or abandon it (`/abandon`).
 5. Offer a **2–3 minute warm-up drill**
    on the "next to drill" weakness from the context ("Quick warm-up on operation costs, or straight to a
-   problem?") — in the web app point them to the Drill page (http://localhost:5173/drill), in the terminal run
+   problem?") — in the web app point them to the Warm-up & Revise page (http://localhost:5173/drill), in the terminal run
    `/drill`; otherwise `/next`.
