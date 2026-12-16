@@ -4,7 +4,6 @@ import BadgeIcon from '../components/BadgeIcon';
 import { levelColor } from '../components/LevelScale';
 import NavBar from '../components/NavBar';
 import TutorPanel from '../components/TutorPanel';
-import { READ_ONLY } from '../readOnly';
 import { useTutor } from '../tutor/TutorContext';
 import { usePolling } from '../usePolling';
 
@@ -111,17 +110,15 @@ export default function Trophies() {
   return (
     <div className="dash-page">
       <NavBar />
-      <div className={`dash-layout ${READ_ONLY ? 'solo' : ''}`}>
+      <div className="dash-layout">
         <main className="dash trophies">
           {error && <div className="banner error">Couldn’t load your trophies: {error}</div>}
           {!data && !error && <div className="page-msg">Loading…</div>}
           {data && <TrophiesBody g={data} />}
         </main>
-        {!READ_ONLY && (
-          <aside className="dash-tutor">
-            <TutorPanel />
-          </aside>
-        )}
+        <aside className="dash-tutor">
+          <TutorPanel />
+        </aside>
       </div>
     </div>
   );

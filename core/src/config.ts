@@ -69,8 +69,7 @@ export interface PrepConfig {
   weaknesses: { cleanDemonstrationsToResolve: number };
   forecast: ForecastConfig;
   runner: { perTestTimeoutMs: number };
-  /** share = the read-only link for the local network (Share button); optional, 5180 by default. */
-  ports: { web: number; api: number; share?: number };
+  ports: { web: number; api: number };
   /** Voice tutor: the web server drives a headless Claude Code session (`claude -p`). Optional; defaults below. */
   tutor?: Partial<TutorConfig>;
   /** Speech recognition for voice mode. Optional; defaults below. */
@@ -310,10 +309,6 @@ export function validateConfig(cfg: PrepConfig): void {
   if (s.previewMs !== undefined && !(s.previewMs === 0 || s.previewMs >= 300)) errors.push('stt.previewMs must be 0 (off) or >= 300');
   if (s.extraVocabulary !== undefined && !Array.isArray(s.extraVocabulary)) errors.push('stt.extraVocabulary must be an array of strings');
   if (cfg.ports.web === cfg.ports.api) errors.push('ports.web and ports.api must differ');
-  const sp = cfg.ports.share;
-  if (sp !== undefined && !(Number.isInteger(sp) && sp > 0 && sp < 65536 && sp !== cfg.ports.web && sp !== cfg.ports.api)) {
-    errors.push('ports.share must be a port number different from ports.web and ports.api');
-  }
   if (errors.length) throw new Error(`Invalid prep.config.json:\n  - ${errors.join('\n  - ')}`);
 }
 

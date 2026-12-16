@@ -2,11 +2,9 @@ import type { ReactNode } from 'react';
 import { Flame, ListChecks, Snowflake } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import { gameApi } from '../api';
-import { READ_ONLY } from '../readOnly';
 import { useTutor } from '../tutor/TutorContext';
 import { usePolling } from '../usePolling';
 import { levelColor, levelIndex } from './LevelScale';
-import ShareButton from './ShareButton';
 
 /** Streak, quests and level at a glance; links to the Trophies page. */
 function GameChip() {
@@ -46,29 +44,23 @@ function GameChip() {
 export default function NavBar({ children, game = true }: { children?: ReactNode; game?: boolean }) {
   return (
     <header className="topbar">
-      <NavLink to={READ_ONLY ? '/dashboard' : '/'} className="brand">
+      <NavLink to="/" className="brand">
         <svg className="brand-mark" viewBox="0 0 16 16" aria-hidden>
           <path d="M2 12.5 6 8.5l3 2.5 5-6" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
         PrepCoach
       </NavLink>
       <nav className="nav">
-        {!READ_ONLY && (
-          <>
-            <NavLink to="/" end>Home</NavLink>
-            <NavLink to="/drill">Warm-up & Revise</NavLink>
-          </>
-        )}
+        <NavLink to="/" end>Home</NavLink>
+        <NavLink to="/drill">Warm-up & Revise</NavLink>
         <NavLink to="/dashboard">Dashboard</NavLink>
         <NavLink to="/history">History</NavLink>
         <NavLink to="/trophies">Trophies</NavLink>
       </nav>
-      {READ_ONLY && <span className="pill view-only" title="A view-only link: nothing here can be changed">View only</span>}
       {children}
       {game && (
         <>
           <span className="spacer" />
-          {!READ_ONLY && <ShareButton />}
           <GameChip />
         </>
       )}

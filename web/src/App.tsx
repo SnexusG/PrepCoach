@@ -1,7 +1,6 @@
 import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router-dom';
 import RewardOverlay from './components/RewardOverlay';
-import { READ_ONLY } from './readOnly';
 
 // One chunk per page: Monaco (problem page) and Recharts only download when a page that uses them opens.
 const Home = lazy(() => import('./pages/Home'));
@@ -12,19 +11,6 @@ const ProblemPage = lazy(() => import('./pages/ProblemPage'));
 const Trophies = lazy(() => import('./pages/Trophies'));
 
 export default function App() {
-  if (READ_ONLY) {
-    // View-only share link: progress pages only. No tutor, editor, drills or reward pop-up (it marks rewards seen).
-    return (
-      <Suspense fallback={null}>
-        <Routes>
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/history" element={<History />} />
-          <Route path="/trophies" element={<Trophies />} />
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
-        </Routes>
-      </Suspense>
-    );
-  }
   return (
     <>
     <RewardOverlay />

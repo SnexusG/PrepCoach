@@ -45,11 +45,6 @@ npx prep doctor                  # check Node, JDK, claude CLI, DB, voice model
   `server/src/stt.ts` runs `server/stt/whisper_server.py` (faster-whisper, venv from `prep stt-setup` in `data/stt/`)
   over JSON lines and builds the vocabulary prompt; the browser does speech detection (`web/src/tutor/whisper.ts`,
   Silero VAD, assets copied to `web/public/vad/` by `web/scripts/copy-vad-assets.mjs`) and posts each utterance.
-- View-only sharing (`server/src/share.ts`, the nav bar's Share button): while on, a second listener on `ports.share`
-  (all interfaces) serves a production build of `web/` with `window.__PREP_READ_ONLY__` injected, so it starts in its
-  read-only shell (`web/src/readOnly.ts`: Dashboard, History, Trophies, an inert tutor). Its policy is separate from
-  the local one: a secret `?key=` link sets a cookie, then only GET/HEAD and the read routes in `READ_ONLY_API` pass.
-  A new key is made each time sharing starts. Add a route there only if it reads, never one that writes.
 - `web/` is Vite + React + Monaco + Recharts. `src/api.ts` is the API client, `src/tutor/` holds the voice
   conversation (Whisper or Web Speech recognition, barge-in, TTS playback) and the pages are in `src/pages/`.
 - This file and `.claude/commands/*.md` are the tutor's runtime prompt, used by both the terminal and the

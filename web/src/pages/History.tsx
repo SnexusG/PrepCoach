@@ -6,7 +6,6 @@ import remarkGfm from 'remark-gfm';
 import { dashApi, fmtDate, fmtDateTime, fmtDelta, fmtMins, WEAKNESS_AREA_LABELS, type AttemptDetail, type AttemptSummary } from '../api';
 import NavBar from '../components/NavBar';
 import { useTutor } from '../tutor/TutorContext';
-import { READ_ONLY } from '../readOnly';
 import { usePolling } from '../usePolling';
 import { StatusText } from './Dashboard';
 
@@ -148,7 +147,7 @@ function Detail({ id, onClose }: { id: number; onClose: () => void }) {
             </summary>
             <pre className="code">{d.solution}</pre>
           </details>
-          {!READ_ONLY && <Link to={`/problem/${d.slug}`}>Open in editor →</Link>}
+          <Link to={`/problem/${d.slug}`}>Open in editor →</Link>
         </section>
       )}
     </aside>

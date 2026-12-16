@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import { dashApi, fmtDay, forecastHeadline, type Dashboard, type Difficulty } from '../api';
-import { READ_ONLY } from '../readOnly';
 import ReadinessChart, { todayIso } from './ReadinessChart';
 
 const DIFFS: Difficulty[] = ['easy', 'medium', 'hard'];
@@ -107,7 +106,7 @@ export default function ForecastCard({ data, onChanged }: { data: Dashboard; onC
               )}
             </div>
           </div>
-          {!READ_ONLY && <TargetEditor f={f} onSaved={onChanged} />}
+          <TargetEditor f={f} onSaved={onChanged} />
         </div>
         <ReadinessChart f={f} levels={data.labels} height={220} />
       </div>
