@@ -427,3 +427,38 @@ export function TutorProvider({ children }: { children: ReactNode }) {
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }
+
+const noop = () => {};
+const READ_ONLY_TUTOR: TutorApi = {
+  connected: false,
+  state: 'stopped',
+  entries: [],
+  interim: '',
+  listening: false,
+  speaking: false,
+  micError: null,
+  voiceError: null,
+  turns: 0,
+  scope: null,
+  scopeTitle: null,
+  settings: { ...DEFAULT_SETTINGS, voiceOut: false, rewardSounds: false, rewardEffects: false },
+  sttStatus: null,
+  sttInUse: null,
+  recognitionSupported: false,
+  synthesisSupported: false,
+  outbox: [],
+  send: noop,
+  retry: noop,
+  toggleMic: noop,
+  startMic: noop,
+  stopSpeaking: noop,
+  preview: noop,
+  interrupt: noop,
+  reset: noop,
+  updateSettings: noop,
+};
+
+/** For a view-only share link: pages that read `useTutor()` get an inert tutor that never connects or sends. */
+export function ReadOnlyTutorProvider({ children }: { children: ReactNode }) {
+  return <Ctx.Provider value={READ_ONLY_TUTOR}>{children}</Ctx.Provider>;
+}

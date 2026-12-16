@@ -430,3 +430,19 @@ export const drillApi = {
   finish: (id: number) =>
     call<{ drills: { weaknessId: number; correct: number; total: number; note: string | null }[] }>(`/api/drills/${id}/finish`, { method: 'POST' }),
 };
+
+// ---------------- view-only sharing (local network) ----------------
+
+export interface ShareStatus {
+  on: boolean;
+  preparing: boolean;
+  port: number;
+  /** Links to send, one per local network address. */
+  links: string[];
+  error: string | null;
+}
+
+export const shareApi = {
+  status: () => call<ShareStatus>('/api/share'),
+  set: (on: boolean) => call<ShareStatus>('/api/share', { method: 'POST', body: JSON.stringify({ on }) }),
+};

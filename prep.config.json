@@ -83,7 +83,7 @@
   "runner": {
     "perTestTimeoutMs": 2000
   },
-  "ports": { "web": 5173, "api": 5175 },
+  "ports": { "web": 5173, "api": 5175, "share": 5180 },
   "tutor": {
     "model": "sonnet",
     "permissionMode": "auto",

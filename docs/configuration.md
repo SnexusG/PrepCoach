@@ -73,6 +73,8 @@ dashboard) to see the problems a week it takes; `--target-date none` clears it.
 
 ## `ports`
 `web` (5173) and `api` (5175). The web dev server proxies `/api` to the API port. `PREP_API_PORT` overrides `api`.
+`share` (5180): the read-only link for people on your local network (the nav bar's Share button). It is opened only
+while sharing is on, on all network interfaces. `PREP_SHARE_PORT` overrides it.
 
 ## `tutor` (voice tutor)
 | Key | Default | Meaning |

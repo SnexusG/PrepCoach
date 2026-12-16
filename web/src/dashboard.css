@@ -25,6 +25,7 @@
 .dash { overflow: auto; padding: 24px 32px 32px; display: flex; flex-direction: column; gap: 16px; }
 .dash > * { flex-shrink: 0; }
 .dash-tutor { border-left: 1px solid var(--border); min-height: 0; display: flex; }
+.dash-layout.solo { grid-template-columns: minmax(0, 1fr); } /* view-only link: no tutor column */
 .dash-tutor .tutor { flex: 1; }
 
 .tile, .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; }
@@ -533,3 +534,19 @@ pre.code { background: var(--bg); border: 1px solid var(--border); border-radius
   .quests li { grid-template-columns: 16px 1fr 60px 36px; }
   .q-meter { width: 60px; }
 }
+
+/* ---------- view-only sharing ---------- */
+.pill.view-only { color: var(--accent); background: var(--accent-soft); margin-left: 8px; }
+.share { position: relative; }
+.share-btn.on { color: var(--accent); border-color: var(--accent); }
+.share-pop {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; width: 360px;
+  display: flex; flex-direction: column; gap: 8px; padding: 16px;
+  background: var(--panel); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+.share-pop p { margin: 0; }
+.share-link { display: flex; align-items: center; gap: 8px; }
+.share-link code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 12px; padding: 6px 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+.share-start { align-self: flex-start; background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 500; }
+.share-pop .small-btn { align-self: flex-start; }
+.share-link .small-btn { align-self: center; flex: none; }

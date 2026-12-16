@@ -7,6 +7,7 @@ import ForecastCard from '../components/ForecastCard';
 import LevelScale, { levelColor, levelIndex, readyLevel } from '../components/LevelScale';
 import NavBar from '../components/NavBar';
 import TutorPanel from '../components/TutorPanel';
+import { READ_ONLY } from '../readOnly';
 import { useTutor } from '../tutor/TutorContext';
 import { usePolling } from '../usePolling';
 
@@ -405,7 +406,7 @@ export default function Dashboard() {
       <NavBar>
         {data?.session && <span className="muted small">session #{data.session.id} active</span>}
       </NavBar>
-      <div className="dash-layout">
+      <div className={`dash-layout ${READ_ONLY ? 'solo' : ''}`}>
         <main className="dash">
           {error && <div className="banner error">Couldn’t load the dashboard: {error}</div>}
           {!data && !error && <div className="page-msg">Loading…</div>}
@@ -429,7 +430,7 @@ export default function Dashboard() {
                 <Tile label="Solved" sub={`across ${data.stats.topics.filter((t) => t.attempts > 0).length} topics`}>
                   {data.stats.solved}
                 </Tile>
-                <Tile label="Reviews due" sub={`${data.stats.reviews.upcoming7d} more in the next 7 days · open Revision →`} to="/drill?tab=reviews">
+                <Tile label="Reviews due" sub={`${data.stats.reviews.upcoming7d} more in the next 7 days${READ_ONLY ? '' : ' · open Revision →'}`} to={READ_ONLY ? undefined : '/drill?tab=reviews'}>
                   {data.stats.reviews.due}
                 </Tile>
                 <Tile label="Active weaknesses" sub={`${data.stats.weaknesses.improving} improving · ${data.stats.weaknesses.resolved} resolved`}>
@@ -462,9 +463,11 @@ export default function Dashboard() {
             </>
           )}
         </main>
-        <aside className="dash-tutor">
-          <TutorPanel />
-        </aside>
+        {!READ_ONLY && (
+          <aside className="dash-tutor">
+            <TutorPanel />
+          </aside>
+        )}
       </div>
     </div>
   );

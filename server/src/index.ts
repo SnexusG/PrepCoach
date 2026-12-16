@@ -48,6 +48,7 @@ import {
 import { TutorBridge, type EditorSnapshot, type TutorEvent } from './tutor';
 import { buildPrompt, Stt } from './stt';
 import { DrillService } from './drills';
+import { ShareService } from './share';
 import { Tts } from './tts';
 
 // The server only reads state and runs tests through the shared core library — the same code the CLI uses.
@@ -60,7 +61,11 @@ app.disable('x-powered-by');
 // and file access. Refuse a non-local Host (DNS rebinding) and a non-local Origin (cross-site requests, CSRF).
 // Clients without an Origin header (curl, the CLI) are local processes and pass.
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+// Read-only sharing (share.ts) listens on its own port with its own, stricter policy; this one is the local port's.
+const share = new ShareService(app, Number(process.env.PREP_SHARE_PORT ?? cfg.ports.share ?? 5180), paths.root);
+const sharePolicy = share.policy();
 app.use((req, res, next) => {
+  if (share.isShareRequest(req)) return sharePolicy(req, res, next);
   const origin = req.headers.origin;
   if (!LOCAL_HOST.test(req.headers.host ?? '') || (origin !== undefined && !LOCAL_HOST.test(origin.replace(/^http:\/\//, '')))) {
     return res.status(403).json({ error: 'Forbidden: PrepCoach only accepts requests from this machine' });
@@ -567,6 +572,12 @@ for (const sig of ['SIGINT', 'SIGTERM'] as const) {
 process.on('exit', () => {
   tutor.kill();
   stt.stop();
+});
+
+// ---------------- read-only sharing (local only: the share port can't reach these) ----------------
+app.get('/api/share', (_req, res) => res.json(share.status()));
+app.post('/api/share', async (req, res) => {
+  res.json(req.body?.on ? await share.start() : share.stop());
 });
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
