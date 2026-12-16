@@ -457,8 +457,14 @@ export function rewardsSince(db: DB, h: History, state: GameState, cfg: PrepConf
     changes: (changeStmt.all(a.id) as { topic: string; before: number; after: number; isPrimary: number }[]).map((c) => ({ ...c, isPrimary: !!c.isPrimary })),
   }));
 
-  const before = overallAt(h, since);
-  const afterR = overallAt(h, until);
+  // The rating change is the shown attempts' own: from just before the first to just after the last. Measuring from
+  // `since` would fold in abandons in between, which get no card of their own (a solve after an abandon showed −1).
+  const shownIds = new Set(solvesOut.map((s) => s.attemptId));
+  const shownAt = h.overall.flatMap((x, i) => (x.attemptId !== null && shownIds.has(x.attemptId) ? [i] : []));
+  const first = shownAt.length ? shownAt[0] : -1;
+  const last = shownAt.length ? shownAt[shownAt.length - 1] : -1;
+  const before = first < 0 ? overallAt(h, since) : first === 0 ? h.initialRating : h.overall[first - 1].rating;
+  const afterR = last < 0 ? overallAt(h, until) : h.overall[last].rating;
   const idx = (r: number) => cfg.rating.labels.filter((l) => r >= l.min).length - 1;
   const levelUp =
     idx(afterR) > idx(before)

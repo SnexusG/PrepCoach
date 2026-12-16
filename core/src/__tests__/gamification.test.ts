@@ -241,4 +241,16 @@ describe('pending rewards', () => {
     const r = pendingRewards(db, cfg, loadGame(db, cfg, at(30)), at(30));
     expect(r.badges.map((b) => b.id)).toEqual(expect.arrayContaining(['first-blood', 'comeback']));
   });
+
+  it("the rating change is the solve's own, not an unseen abandon's loss before it", () => {
+    solveAt('two-sum', 0);
+    ackRewards(db, pendingRewards(db, cfg, loadGame(db, cfg, at(20)), at(20)).until);
+    startAttempt(db, 'valid-anagram', { now: at(30) });
+    const lost = abandonAttempt(db, cfg, 'valid-anagram', { now: at(35) });
+    expect(pendingRewards(db, cfg, loadGame(db, cfg, at(36)), at(36)).empty).toBe(true); // no card, not acked
+    const won = solveAt('contains-duplicate', 40);
+    const r = pendingRewards(db, cfg, loadGame(db, cfg, at(60)), at(60));
+    expect(lost.overallAfter).toBeLessThan(lost.overallBefore);
+    expect(r.overall).toEqual({ before: won.overallBefore, after: won.overallAfter });
+  });
 });
