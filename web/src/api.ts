@@ -233,7 +233,6 @@ export interface Dashboard {
   labels: RatingLevel[];
   game: (GameSummary & { quests: Quest[]; weeklyCount: number }) | null;
   weaknesses: Weakness[];
-  reviews: ReviewItem[];
   recent: AttemptSummary[];
   /** problems = finished (submitted or abandoned) in this session. */
   session: { id: number; startedAt: string; problems: number } | null;
@@ -418,6 +417,7 @@ export const drillApi = {
       suggested: number | null;
       weaknesses: DrillTarget[];
       mixed: { ready: boolean; generating: boolean; error: string | null; weaknessCount: number; questions: number };
+      reviews: ReviewItem[];
     }>('/api/drills'),
   /** A weakness id, or 'mixed' for a drill across all open weaknesses. */
   start: (target: number | 'mixed') =>

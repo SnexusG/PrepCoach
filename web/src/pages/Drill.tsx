@@ -22,15 +22,107 @@ type Choice = { kind: 'one'; weakness: DrillTarget } | { kind: 'mixed'; weakness
 
 // ---------------------------------------------------------------- pick a drill
 
+type Tab = 'weaknesses' | 'reviews';
+
+/** The page: weakness drills (short questions) and problem reviews (full problems again, with the tutor). */
 function Picker({ onStart }: { onStart: (c: Choice) => void }) {
+  const [params, setParams] = useSearchParams();
   const [data, setData] = useState<DrillList | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     drillApi.list().then(setData, (e) => setError((e as Error).message));
   }, []);
+  const tab: Tab = params.get('tab') === 'reviews' ? 'reviews' : 'weaknesses';
+  const due = data?.reviews.filter((r) => r.due).length ?? 0;
 
-  if (error) return <div className="banner error">Couldn't load your weaknesses: {error}</div>;
-  if (!data) return <div className="page-msg">Loading…</div>;
+  return (
+    <div className="drill-pick">
+      <h1>Drill</h1>
+      <div className="drill-tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'weaknesses'} className={tab === 'weaknesses' ? 'on' : ''} onClick={() => setParams({})}>
+          <span className="drill-tab-title">Weaknesses</span>
+          <span className="drill-tab-sub">short questions on your skill gaps</span>
+        </button>
+        <button role="tab" aria-selected={tab === 'reviews'} className={tab === 'reviews' ? 'on' : ''} onClick={() => setParams({ tab: 'reviews' })}>
+          <span className="drill-tab-title">
+            Reviews {due > 0 && <span className="drill-count">{due} due</span>}
+          </span>
+          <span className="drill-tab-sub">problems you struggled with, solved again</span>
+        </button>
+      </div>
+      {error ? (
+        <div className="banner error">Couldn't load your drills: {error}</div>
+      ) : !data ? (
+        <div className="page-msg">Loading…</div>
+      ) : tab === 'reviews' ? (
+        <Reviews reviews={data.reviews} />
+      ) : (
+        <Weaknesses data={data} onStart={onStart} />
+      )}
+    </div>
+  );
+}
+
+function Reviews({ reviews }: { reviews: DrillList['reviews'] }) {
+  const t = useTutor();
+  const [starting, setStarting] = useState<string | null>(null);
+  const busy = t.state === 'thinking' || t.state === 'starting' || !t.connected;
+  // The tutor's turn ended without leaving the page (e.g. another problem is still open): let the row be picked again.
+  useEffect(() => {
+    if (t.state === 'idle') setStarting(null);
+  }, [t.state]);
+  if (!reviews.length) {
+    return (
+      <div className="drill-card">
+        <h2>Nothing to review</h2>
+        <p className="muted">Problems you struggle with (failed tests, a pattern hint or more, heavy steering) come back here on a schedule.</p>
+      </div>
+    );
+  }
+  const start = (slug: string) => {
+    setStarting(slug);
+    t.send(`/next review ${slug}`); // the tutor starts it and the page moves to the problem
+  };
+  const row = (r: DrillList['reviews'][number]) => (
+    <li key={r.slug}>
+      <button className="drill-target drill-review" onClick={() => start(r.slug)} disabled={busy} title={r.due ? 'Start this review with the tutor' : 'Start this review early, with the tutor'}>
+        <span className="drill-review-main">
+          <span className="drill-target-desc">{r.title}</span>
+          <span className="muted small">
+            {r.topic} · {r.difficulty} · last score {Math.round(r.lastOutcome * 100)}%{r.reason ? ` · struggled: ${r.reason}` : ''}
+          </span>
+        </span>
+        <span className={`drill-review-when ${r.due ? 'due' : ''}`}>
+          {starting === r.slug ? 'Starting…' : r.due ? 'Start review' : `due ${fmtDate(r.dueDate + 'T12:00:00')}`}
+        </span>
+      </button>
+    </li>
+  );
+  const dueNow = reviews.filter((r) => r.due);
+  const later = reviews.filter((r) => !r.due);
+  return (
+    <>
+      <p className="muted small drill-note">
+        A review is the full problem again with the tutor, held to a higher bar: you lead the approach, justify it and take follow-ups.
+        {!t.connected && ' The tutor is offline, so reviews can’t start right now.'}
+      </p>
+      {dueNow.length > 0 && (
+        <>
+          <h2 className="drill-or">Due now</h2>
+          <ul>{dueNow.map(row)}</ul>
+        </>
+      )}
+      {later.length > 0 && (
+        <>
+          <h2 className="drill-or">Coming up</h2>
+          <ul>{later.map(row)}</ul>
+        </>
+      )}
+    </>
+  );
+}
+
+function Weaknesses({ data, onStart }: { data: DrillList; onStart: (c: Choice) => void }) {
   if (!data.weaknesses.length) {
     return (
       <div className="drill-card">
@@ -44,8 +136,7 @@ function Picker({ onStart }: { onStart: (c: Choice) => void }) {
   const areas = [...new Set(data.weaknesses.map((w) => areaLabel(w.area)))];
   const m = data.mixed;
   return (
-    <div className="drill-pick">
-      <h1>Drill</h1>
+    <>
       <button className="drill-mixed" onClick={() => onStart({ kind: 'mixed', weaknesses: data.weaknesses, ready: m.ready })}>
         <span className="drill-mixed-title">Mixed drill</span>
         <span className="drill-mixed-sub">
@@ -76,7 +167,7 @@ function Picker({ onStart }: { onStart: (c: Choice) => void }) {
           </li>
         ))}
       </ul>
-    </div>
+    </>
   );
 }
 

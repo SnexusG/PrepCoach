@@ -14,13 +14,20 @@ const DIFFS: Difficulty[] = ['easy', 'medium', 'hard'];
 
 // ---------------------------------------------------------------- KPI tiles
 
-function Tile({ label, children, sub }: { label: string; children: React.ReactNode; sub?: React.ReactNode }) {
-  return (
-    <div className="tile">
+function Tile({ label, children, sub, to }: { label: string; children: React.ReactNode; sub?: React.ReactNode; to?: string }) {
+  const body = (
+    <>
       <div className="tile-label">{label}</div>
       <div className="tile-value">{children}</div>
       {sub && <div className="tile-sub">{sub}</div>}
-    </div>
+    </>
+  );
+  return to ? (
+    <Link to={to} className="tile tile-link">
+      {body}
+    </Link>
+  ) : (
+    <div className="tile">{body}</div>
   );
 }
 
@@ -327,38 +334,6 @@ function Weaknesses({ data }: { data: DashData }) {
   );
 }
 
-function Reviews({ data }: { data: DashData }) {
-  const t = useTutor();
-  const busy = t.state === 'thinking' || t.state === 'starting' || !t.connected;
-  return (
-    <section className="card">
-      <div className="card-head">
-        <h2>Reviews</h2>
-        <span className="muted small">
-          {data.stats.reviews.due} due · {data.stats.reviews.upcoming7d} in the next 7 days
-        </span>
-      </div>
-      {data.reviews.length === 0 && (
-        <div className="empty">Nothing to review. Problems you struggle with (failed tests, a pattern hint or more, heavy steering) come back here.</div>
-      )}
-      <ul className="rlist">
-        {data.reviews.map((r) => (
-          <li key={r.slug}>
-            <span className={`rdue ${r.due ? 'due' : ''}`}>{r.due ? 'due' : fmtDate(r.dueDate + 'T12:00:00')}</span>
-            <Link to={`/problem/${r.slug}`}>{r.title}</Link>
-            <span className="muted small">
-              {r.topic} · last {Math.round(r.lastOutcome * 100)}%{r.reason ? ` · struggled: ${r.reason}` : ''}
-            </span>
-            <button className="small-btn" onClick={() => t.send(`/next review ${r.slug}`)} disabled={busy} title="Start this review with the tutor, due or not">
-              Review
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
 function Recent({ data }: { data: DashData }) {
   return (
     <section className="card wide">
@@ -454,7 +429,7 @@ export default function Dashboard() {
                 <Tile label="Solved" sub={`across ${data.stats.topics.filter((t) => t.attempts > 0).length} topics`}>
                   {data.stats.solved}
                 </Tile>
-                <Tile label="Reviews due" sub={`${data.stats.reviews.upcoming7d} more in the next 7 days`}>
+                <Tile label="Reviews due" sub={`${data.stats.reviews.upcoming7d} more in the next 7 days · open in Drill →`} to="/drill?tab=reviews">
                   {data.stats.reviews.due}
                 </Tile>
                 <Tile label="Active weaknesses" sub={`${data.stats.weaknesses.improving} improving · ${data.stats.weaknesses.resolved} resolved`}>
@@ -488,7 +463,6 @@ export default function Dashboard() {
                   </section>
                 </div>
                 <div className="col">
-                  <Reviews data={data} />
                   <Completion data={data} />
                 </div>
               </div>

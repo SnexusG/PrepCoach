@@ -279,7 +279,6 @@ app.get('/api/dashboard', (_req, res) => {
     initialRating: cfg.rating.initial,
     labels: cfg.rating.labels,
     weaknesses: weaknessesWithExamples(db, stats.track, ['active', 'improving']),
-    reviews: listReviews(db, new Date(), { withinDays: 7 }),
     recent: listAttempts(db, { track: stats.track, limit: 8, cfg }),
     session: sessionInfo(),
     tracks: tracks.map((t) => ({ ...t, enabled: !!t.enabled })),
@@ -454,6 +453,7 @@ app.get('/api/drills', (_req, res) => {
     suggested: focus?.weakness.id ?? null,
     weaknesses: list,
     mixed: { ...drills.status('mixed'), weaknessCount: list.length, questions: drillConfig(cfg).mixedQuestions },
+    reviews: listReviews(db, new Date()), // the whole queue, due first: the Drill page's Reviews tab
   });
 });
 
